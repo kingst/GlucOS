@@ -475,14 +475,14 @@ struct InsulinRecordTimelineTests {
 
         let first = DoseEntry(
             type: .tempBasal, startDate: start, endDate: start + 30.0.minutesToSeconds(),
-            value: 1.0, unit: .unitsPerHour, deliveredUnits: 0.5,
+            value: 1.0, unit: .unitsPerHour, decisionId: nil, deliveredUnits: 0.5,
             syncIdentifier: "first", insulinType: .lyumjev, isMutable: false
         )
         // Supersedes the first one a third of the way in.
         let second = DoseEntry(
             type: .tempBasal, startDate: start + 10.0.minutesToSeconds(),
             endDate: start + 40.0.minutesToSeconds(),
-            value: 2.0, unit: .unitsPerHour, deliveredUnits: 1.0,
+            value: 2.0, unit: .unitsPerHour, decisionId: nil, deliveredUnits: 1.0,
             syncIdentifier: "second", insulinType: .lyumjev, isMutable: false
         )
 
@@ -509,12 +509,12 @@ struct InsulinRecordTimelineTests {
         let start = at - 1.0.hoursToSeconds()
         let superseded = DoseEntry(
             type: .tempBasal, startDate: start, endDate: start + 30.0.minutesToSeconds(),
-            value: 1.0, unit: .unitsPerHour, deliveredUnits: 0.5,
+            value: 1.0, unit: .unitsPerHour, decisionId: nil, deliveredUnits: 0.5,
             syncIdentifier: "superseded", insulinType: .lyumjev, isMutable: false
         )
         let replacement = DoseEntry(
             type: .tempBasal, startDate: start, endDate: start + 30.0.minutesToSeconds(),
-            value: 2.0, unit: .unitsPerHour, deliveredUnits: 1.0,
+            value: 2.0, unit: .unitsPerHour, decisionId: nil, deliveredUnits: 1.0,
             syncIdentifier: "replacement", insulinType: .lyumjev, isMutable: false
         )
 
@@ -902,12 +902,12 @@ struct InsulinRecordTimelineTests {
         let doses = [
             DoseEntry(
                 type: .tempBasal, startDate: anchorEnd - 5.0.minutesToSeconds(), endDate: anchorEnd,
-                value: 0.6, unit: .unitsPerHour, deliveredUnits: 0.05,
+                value: 0.6, unit: .unitsPerHour, decisionId: nil, deliveredUnits: 0.05,
                 insulinType: .lyumjev, isMutable: false
             ),
             DoseEntry(
                 type: .tempBasal, startDate: closerStart, endDate: closerStart + 5.0.minutesToSeconds(),
-                value: 0.6, unit: .unitsPerHour, deliveredUnits: 0.05,
+                value: 0.6, unit: .unitsPerHour, decisionId: nil, deliveredUnits: 0.05,
                 insulinType: .lyumjev, isMutable: false
             )
         ]

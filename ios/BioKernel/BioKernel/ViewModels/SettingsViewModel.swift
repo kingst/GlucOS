@@ -117,8 +117,8 @@ public class SettingsViewModel: ObservableObject {
             throw "Pump manager is nil, saved settings to disk but can't sync to the pump"
         }
 
-        let maxBasal = HKQuantity(unit: .internationalUnitsPerHour, doubleValue: maxBasalRate.value)
-        let maxBolus = HKQuantity(unit: .internationalUnit(), doubleValue: maxBolus.value)
+        let maxBasal = LoopQuantity(unit: .internationalUnitsPerHour, doubleValue: maxBasalRate.value)
+        let maxBolus = LoopQuantity(unit: .internationalUnit, doubleValue: maxBolus.value)
         let schedule = RepeatingScheduleValue(startTime: 0.0, value: pumpBasalRate.value)
 
         try await settingsStorage.writeToDisk(settings: snapshot())

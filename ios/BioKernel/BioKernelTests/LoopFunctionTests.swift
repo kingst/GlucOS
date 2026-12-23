@@ -74,7 +74,7 @@ struct LoopFunctionTests {
         // Add stale glucose reading (15 minutes old)
         let staleGlucoseDate = now.addingTimeInterval(-15 * 60)
         await glucoseStorage.addGlucoseReading(
-            quantity: HKQuantity(unit: .milligramsPerDeciliter, doubleValue: 100),
+            quantity: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: 100),
             date: staleGlucoseDate
         )
 
@@ -94,7 +94,7 @@ struct LoopFunctionTests {
 
         // Add fresh glucose reading
         await glucoseStorage.addGlucoseReading(
-            quantity: HKQuantity(unit: .milligramsPerDeciliter, doubleValue: 100),
+            quantity: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: 100),
             date: now.addingTimeInterval(-5 * 60)
         )
 
@@ -117,7 +117,7 @@ struct LoopFunctionTests {
 
         // Add fresh glucose reading
         await glucoseStorage.addGlucoseReading(
-            quantity: HKQuantity(unit: .milligramsPerDeciliter, doubleValue: 100),
+            quantity: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: 100),
             date: now.addingTimeInterval(-5 * 60)
         )
 
@@ -142,7 +142,7 @@ struct LoopFunctionTests {
 
         // Add fresh glucose reading
         await glucoseStorage.addGlucoseReading(
-            quantity: HKQuantity(unit: .milligramsPerDeciliter, doubleValue: 150),
+            quantity: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: 150),
             date: now.addingTimeInterval(-5 * 60)
         )
 
@@ -174,7 +174,7 @@ struct LoopFunctionTests {
 
         // Add fresh glucose reading significantly above target
         await glucoseStorage.addGlucoseReading(
-            quantity: HKQuantity(unit: .milligramsPerDeciliter, doubleValue: 180),
+            quantity: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: 180),
             date: now.addingTimeInterval(-5 * 60)
         )
 
@@ -204,7 +204,7 @@ struct LoopFunctionTests {
 
         // Add fresh glucose reading
         await glucoseStorage.addGlucoseReading(
-            quantity: HKQuantity(unit: .milligramsPerDeciliter, doubleValue: 150),
+            quantity: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: 150),
             date: now.addingTimeInterval(-5 * 60)
         )
 
@@ -246,7 +246,7 @@ struct LoopFunctionTests {
 
         // Mock current data - significantly above target
         await glucoseStorage.addGlucoseReading(
-            quantity: HKQuantity(unit: .milligramsPerDeciliter, doubleValue: 180), // 80 mg/dl above target
+            quantity: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: 180), // 80 mg/dl above target
             date: now
         )
         insulinStorage.mockLastPumpSync = now
@@ -295,7 +295,7 @@ struct LoopFunctionTests {
 
         // Mock current data - significantly above target
         await glucoseStorage.addGlucoseReading(
-            quantity: HKQuantity(unit: .milligramsPerDeciliter, doubleValue: 180), // 80 mg/dl above target
+            quantity: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: 180), // 80 mg/dl above target
             date: now
         )
         insulinStorage.mockLastPumpSync = now
@@ -371,7 +371,7 @@ struct LoopFunctionTests {
 
         let cgmReadingAt = now.addingTimeInterval(-5 * 60)
         await glucoseStorage.addGlucoseReading(
-            quantity: HKQuantity(unit: .milligramsPerDeciliter, doubleValue: 150),
+            quantity: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: 150),
             date: cgmReadingAt
         )
         insulinStorage.mockLastPumpSync = now.addingTimeInterval(-5 * 60)
@@ -397,7 +397,7 @@ struct LoopFunctionTests {
         settings.closedLoopEnabled = false
         settings.freshnessIntervalInSeconds = 10 * 60
         await glucoseStorage.addGlucoseReading(
-            quantity: HKQuantity(unit: .milligramsPerDeciliter, doubleValue: 150),
+            quantity: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: 150),
             date: now.addingTimeInterval(-5 * 60)
         )
         insulinStorage.mockLastPumpSync = now.addingTimeInterval(-5 * 60)
@@ -422,7 +422,7 @@ struct LoopFunctionTests {
         settings.closedLoopEnabled = true
         settings.freshnessIntervalInSeconds = 10 * 60
         await glucoseStorage.addGlucoseReading(
-            quantity: HKQuantity(unit: .milligramsPerDeciliter, doubleValue: 150),
+            quantity: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: 150),
             date: now.addingTimeInterval(-5 * 60)
         )
         insulinStorage.mockLastPumpSync = now.addingTimeInterval(-5 * 60)
@@ -457,7 +457,7 @@ struct LoopFunctionTests {
         settings.freshnessIntervalInSeconds = 10 * 60
         settings.useMicroBolus = false
         await glucoseStorage.addGlucoseReading(
-            quantity: HKQuantity(unit: .milligramsPerDeciliter, doubleValue: 150),
+            quantity: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: 150),
             date: now.addingTimeInterval(-5 * 60)
         )
         insulinStorage.mockLastPumpSync = now.addingTimeInterval(-5 * 60)
@@ -488,7 +488,7 @@ struct LoopFunctionTests {
         settings.freshnessIntervalInSeconds = 10 * 60
         settings.useMicroBolus = false
         await glucoseStorage.addGlucoseReading(
-            quantity: HKQuantity(unit: .milligramsPerDeciliter, doubleValue: 150),
+            quantity: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: 150),
             date: now.addingTimeInterval(-5 * 60)
         )
         insulinStorage.mockLastPumpSync = now.addingTimeInterval(-5 * 60)

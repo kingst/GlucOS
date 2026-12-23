@@ -109,6 +109,9 @@ enum PumpEventKind: Equatable {
         case .rewind: self = .rewind
         case .prime: self = .prime
         case .replaceComponent(let component): self = .replaceComponent(component)
+        // New in LoopKit; none of the drivers we link emit it. Stored as `unknown` so the
+        // row is kept (I1) even though the two UTC offsets are not.
+        case .timeZoneSync: self = .unknown
         }
     }
 
@@ -348,6 +351,7 @@ struct PumpEventRecord: Equatable {
             endDate: endDate,
             value: value,
             unit: unit,
+            decisionId: nil,
             deliveredUnits: deliveredUnits,
             syncIdentifier: syncIdentifier,
             insulinType: insulinType?.insulinType,

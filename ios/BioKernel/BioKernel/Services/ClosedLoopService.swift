@@ -367,11 +367,15 @@ actor LoopRunner: ClosedLoopService {
         // FIXME: I think I got the beeping to stop
         // podExpiring
 
-        pumpManager.acknowledgeAlert(alertIdentifier: "userPodExpiration") { error in
-            print("alert acknowledged \(String(describing: error))")
-        }
-        pumpManager.acknowledgeAlert(alertIdentifier: "podExpiring") { error in
-            print("alert acknowledged \(String(describing: error))")
+        Task {
+            for alertIdentifier in ["userPodExpiration", "podExpiring"] {
+                do {
+                    try await pumpManager.acknowledgeAlert(alertIdentifier: alertIdentifier)
+                    print("alert acknowledged \(alertIdentifier)")
+                } catch {
+                    print("alert acknowledge failed \(alertIdentifier): \(String(describing: error))")
+                }
+            }
         }
 
         // Built here, written by the caller. This is the ledger entry the safety

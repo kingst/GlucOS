@@ -57,7 +57,7 @@ struct ClosedLoopSafetyTests {
 
         // Mock glucose storage with stale data
         let mockGlucoseStorage = MockGlucoseStorage()
-        await mockGlucoseStorage.addGlucoseReading(quantity: HKQuantity(unit: .milligramsPerDeciliter, doubleValue: 100), date: staleCGMDate)
+        await mockGlucoseStorage.addGlucoseReading(quantity: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: 100), date: staleCGMDate)
         let closedLoop = makeService(settings: settings, glucoseStorage: mockGlucoseStorage)
 
         // Attempt to loop with stale data
@@ -116,6 +116,7 @@ struct ClosedLoopSafetyTests {
                 endDate: startDate + Double(duration).minutesToSeconds(),
                 value: 1.0,
                 unit: .unitsPerHour,
+                decisionId: nil,
                 insulinType: .humalog,
                 isMutable: false
             )

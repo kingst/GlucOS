@@ -232,6 +232,6 @@ actor LocalHealthKitStorage: HealthKitStorage {
 
 extension NewGlucoseSample {
     func quantitySampleWithMetadata(_ metadata: [String: Any]?) -> HKQuantitySample {
-        return HKQuantitySample(type: self.quantitySample.quantityType, quantity: self.quantity, start: self.date, end: self.date, device: self.device, metadata: metadata)
+        return HKQuantitySample(type: self.quantitySample.quantityType, quantity: self.quantity.hkQuantity, start: self.date, end: self.date, device: self.device, metadata: metadata)
     }
 }

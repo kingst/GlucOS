@@ -66,6 +66,7 @@ struct AiInterfaceTests {
             endDate: start + duration,
             value: rate,
             unit: .unitsPerHour,
+            decisionId: nil,
             deliveredUnits: rate / 1.hoursToSeconds() * duration,
             syncIdentifier: id,
             insulinType: .lyumjev,
@@ -80,6 +81,7 @@ struct AiInterfaceTests {
             endDate: start + duration,
             value: programmed,
             unit: .units,
+            decisionId: nil,
             deliveredUnits: delivered,
             syncIdentifier: id,
             insulinType: .lyumjev,
@@ -88,11 +90,11 @@ struct AiInterfaceTests {
     }
 
     func suspend(_ at: Date, id: String) -> DoseEntry {
-        return DoseEntry(type: .suspend, startDate: at, value: 0, unit: .units, syncIdentifier: id, isMutable: false)
+        return DoseEntry(type: .suspend, startDate: at, value: 0, unit: .units, decisionId: nil, syncIdentifier: id, isMutable: false)
     }
 
     func resume(_ at: Date, id: String) -> DoseEntry {
-        return DoseEntry(type: .resume, startDate: at, value: 0, unit: .units, syncIdentifier: id, insulinType: .lyumjev, isMutable: false)
+        return DoseEntry(type: .resume, startDate: at, value: 0, unit: .units, decisionId: nil, syncIdentifier: id, insulinType: .lyumjev, isMutable: false)
     }
 
     func makeExporter(container: AiInterfaceContainer, box: InMemoryStoredObject.Box) -> LocalAiInterfaceStorage {
@@ -336,7 +338,7 @@ struct AiInterfaceTests {
         // pulses — exactly the shape seen in immutable_replay_logs.
         let dose = DoseEntry(
             type: .tempBasal, startDate: t0, endDate: t0 + 23.9 * 60,
-            value: 1.2, unit: .unitsPerHour, deliveredUnits: 0.45,
+            value: 1.2, unit: .unitsPerHour, decisionId: nil, deliveredUnits: 0.45,
             syncIdentifier: "tb", insulinType: .lyumjev, isMutable: false
         )
 

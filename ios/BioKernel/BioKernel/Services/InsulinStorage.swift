@@ -557,6 +557,20 @@ extension NewPumpEvent: @retroactive Encodable, @retroactive Decodable {
     }
 }
 
+/// LoopKit used to ship this mapping as `PresetInsulinModelProvider`; it was removed
+/// upstream, so the same table lives here. The curve constants themselves still come
+/// from LoopKit's `ExponentialInsulinModelPreset`, unchanged.
+extension InsulinType {
+    var presetInsulinModel: InsulinModel {
+        switch self {
+        case .fiasp: return ExponentialInsulinModelPreset.fiasp
+        case .lyumjev: return ExponentialInsulinModelPreset.lyumjev
+        case .afrezza: return ExponentialInsulinModelPreset.afrezza
+        case .novolog, .humalog, .apidra: return ExponentialInsulinModelPreset.rapidActingAdult
+        }
+    }
+}
+
 struct InsulinDelivered {
     let at: Date
     let units: Double
@@ -569,9 +583,9 @@ struct InsulinDelivered {
         if insulinType == .lyumjev {
             // TODO: Revisit after experimenting with 10 hour DIA
             //model = ExponentialInsulinModel(actionDuration: 6.hoursToSeconds(), peakActivityTime: 45.minutesToSeconds())
-            model = PresetInsulinModelProvider(defaultRapidActingModel: nil).model(for: insulinType)
+            model = insulinType.presetInsulinModel
         } else {
-            model = PresetInsulinModelProvider(defaultRapidActingModel: nil).model(for: insulinType)
+            model = insulinType.presetInsulinModel
         }
         return units * model.percentEffectRemaining(at: at.timeIntervalSince(self.at))
     }

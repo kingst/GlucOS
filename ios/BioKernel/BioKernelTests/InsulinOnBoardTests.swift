@@ -43,7 +43,7 @@ struct InsulinOnBoardTests {
 
     @Test func bolusDoseEntry() throws {
         let startDate = Date.f("2018-07-15 03:34:29 +0000")
-        let dose = DoseEntry(type: .bolus, startDate: startDate, endDate: startDate + 2.minutesToSeconds(), value: 1.0, unit: .units, deliveredUnits: 1.0, insulinType: .humalog, isMutable: false)
+        let dose = DoseEntry(type: .bolus, startDate: startDate, endDate: startDate + 2.minutesToSeconds(), value: 1.0, unit: .units, decisionId: nil, deliveredUnits: 1.0, insulinType: .humalog, isMutable: false)
 
         for test in iobTimeReferences {
             let time = test.offset
@@ -54,7 +54,7 @@ struct InsulinOnBoardTests {
 
     @Test func fiveMinuteBasal() throws {
         let startDate = Date.f("2018-07-15 03:34:29 +0000")
-        let dose = DoseEntry(type: .basal, startDate: startDate, endDate: startDate + 5.minutesToSeconds(), value: 12.0, unit: .unitsPerHour, deliveredUnits: 1.0, insulinType: .humalog, isMutable: false)
+        let dose = DoseEntry(type: .basal, startDate: startDate, endDate: startDate + 5.minutesToSeconds(), value: 12.0, unit: .unitsPerHour, decisionId: nil, deliveredUnits: 1.0, insulinType: .humalog, isMutable: false)
 
         for test in iobTimeReferences {
             let time = test.offset
@@ -62,7 +62,7 @@ struct InsulinOnBoardTests {
             #expect(abs(iob - test.result) <= iobAccuracy)
         }
 
-        let dose2 = DoseEntry(type: .tempBasal, startDate: startDate, endDate: startDate + 5.minutesToSeconds(), value: 12.0, unit: .unitsPerHour, deliveredUnits: 1.0, insulinType: .humalog, isMutable: false)
+        let dose2 = DoseEntry(type: .tempBasal, startDate: startDate, endDate: startDate + 5.minutesToSeconds(), value: 12.0, unit: .unitsPerHour, decisionId: nil, deliveredUnits: 1.0, insulinType: .humalog, isMutable: false)
 
         for test in iobTimeReferences {
             let time = test.offset
@@ -74,7 +74,7 @@ struct InsulinOnBoardTests {
     @Test func longerBasal() throws {
         let startDate = Date.f("2018-07-15 03:34:29 +0000")
         // make sure that we test out clipping the last increment to 4 minutes
-        let dose = DoseEntry(type: .basal, startDate: startDate, endDate: startDate + 19.minutesToSeconds(), value: 12.0, unit: .unitsPerHour, deliveredUnits: 3.8, insulinType: .humalog, isMutable: false)
+        let dose = DoseEntry(type: .basal, startDate: startDate, endDate: startDate + 19.minutesToSeconds(), value: 12.0, unit: .unitsPerHour, decisionId: nil, deliveredUnits: 3.8, insulinType: .humalog, isMutable: false)
 
         let time = 90.minutesToSeconds()
         let iob = dose.insulinOnBoard(at: startDate + time)
@@ -90,7 +90,7 @@ struct InsulinOnBoardTests {
 
         // test the case where endDate < startDate, we should still return the full dose
         // amount in this case
-        let dose = DoseEntry(type: .bolus, startDate: startDate, endDate: startDate - 2.minutesToSeconds(), value: 1.0, unit: .units, deliveredUnits: 1.0, insulinType: .humalog, isMutable: false)
+        let dose = DoseEntry(type: .bolus, startDate: startDate, endDate: startDate - 2.minutesToSeconds(), value: 1.0, unit: .units, decisionId: nil, deliveredUnits: 1.0, insulinType: .humalog, isMutable: false)
         for test in iobTimeReferences {
             let time = test.offset
             let iob = dose.insulinOnBoard(at: startDate + time)
@@ -110,7 +110,7 @@ struct InsulinOnBoardTests {
         let startDate = Date.f("2018-07-15 03:34:29 +0000")
 
         // first make sure that the iob is correct 4 minutes out
-        let dose = DoseEntry(type: .tempBasal, startDate: startDate, endDate: startDate + 30.minutesToSeconds(), value: 12.0, unit: .unitsPerHour, insulinType: .humalog, isMutable: true)
+        let dose = DoseEntry(type: .tempBasal, startDate: startDate, endDate: startDate + 30.minutesToSeconds(), value: 12.0, unit: .unitsPerHour, decisionId: nil, insulinType: .humalog, isMutable: true)
         let at = startDate + 4.minutesToSeconds()
         let iobAtFiveMinutes = dose.insulinOnBoard(at: at)
         #expect(abs(iobAtFiveMinutes - 1.0) <= iobAccuracy)
@@ -132,7 +132,7 @@ struct InsulinOnBoardTests {
     // algorithms match
     @Test func ioBAndUnitsDeliveredEquivalenceBolus() {
         let startDate = Date.f("2018-07-15 03:34:29 +0000")
-        let dose = DoseEntry(type: .bolus, startDate: startDate, endDate: startDate + 2.minutesToSeconds(), value: 1.0, unit: .units, deliveredUnits: 1.0, insulinType: .humalog, isMutable: false)
+        let dose = DoseEntry(type: .bolus, startDate: startDate, endDate: startDate + 2.minutesToSeconds(), value: 1.0, unit: .units, decisionId: nil, deliveredUnits: 1.0, insulinType: .humalog, isMutable: false)
 
         for time in stride(from: 1.0, to: 9.0, by: 1.0) {
             let iob = dose.insulinOnBoard(at: startDate + time.minutesToSeconds())
@@ -143,7 +143,7 @@ struct InsulinOnBoardTests {
 
     @Test func ioBAndUnitsDeliveredEquivalenceBasal() {
         let startDate = Date.f("2018-07-15 03:34:29 +0000")
-        let dose = DoseEntry(type: .tempBasal, startDate: startDate, endDate: startDate + 30.minutesToSeconds(), value: 12.0, unit: .unitsPerHour, insulinType: .humalog, isMutable: false)
+        let dose = DoseEntry(type: .tempBasal, startDate: startDate, endDate: startDate + 30.minutesToSeconds(), value: 12.0, unit: .unitsPerHour, decisionId: nil, insulinType: .humalog, isMutable: false)
 
         for time in stride(from: 1.0, to: 9.0, by: 1.0) {
             let iob = dose.insulinOnBoard(at: startDate + time.minutesToSeconds())

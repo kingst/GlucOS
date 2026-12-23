@@ -46,6 +46,7 @@ struct InsulinStorageTests {
             endDate: at,
             value: units,
             unit: .units,
+            decisionId: nil,
             deliveredUnits: units,
             syncIdentifier: "bolus \(units) \(at.timeIntervalSince1970)",
             insulinType: .lyumjev,

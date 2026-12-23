@@ -13,7 +13,7 @@ import LoopKit
 import LoopKitUI
 import G7SensorKit
 
-class MockPumpManagerDelegate: PumpManagerDelegate {
+nonisolated class MockPumpManagerDelegate: PumpManagerDelegate {
     func pumpManager(_ pumpManager: any LoopKit.PumpManager, hasNewPumpEvents events: [LoopKit.NewPumpEvent], lastReconciliation: Date?, replacePendingEvents: Bool, completion: @escaping ((any Error)?) -> Void) {
         completion(nil)
     }
@@ -23,10 +23,11 @@ class MockPumpManagerDelegate: PumpManagerDelegate {
     }
     
     var automaticDosingEnabled: Bool = true
+    var automatedTreatmentState: AutomatedTreatmentState? { return nil }
     
     func pumpManagerBLEHeartbeatDidFire(_ pumpManager: any LoopKit.PumpManager) { }
     func pumpManagerMustProvideBLEHeartbeat(_ pumpManager: any LoopKit.PumpManager) -> Bool { return true }
-    func pumpManagerWillDeactivate(_ pumpManager: any LoopKit.PumpManager) { }
+    func pumpManagerWantsDeletion(_ pumpManager: any LoopKit.PumpManager) async { }
     func pumpManagerPumpWasReplaced(_ pumpManager: any LoopKit.PumpManager) { }
     func pumpManager(_ pumpManager: any LoopKit.PumpManager, didUpdatePumpRecordsBasalProfileStartEvents pumpRecordsBasalProfileStartEvents: Bool) { }
     func pumpManager(_ pumpManager: any LoopKit.PumpManager, didError error: LoopKit.PumpManagerError) { }
@@ -47,9 +48,9 @@ class MockPumpManagerDelegate: PumpManagerDelegate {
     func pumpManager(_ pumpManager: any LoopKit.PumpManager, didUpdate status: LoopKit.PumpManagerStatus, oldStatus: LoopKit.PumpManagerStatus) { }
     func issueAlert(_ alert: LoopKit.Alert) { }
     func retractAlert(identifier: LoopKit.Alert.Identifier) { }
-    func doesIssuedAlertExist(identifier: LoopKit.Alert.Identifier, completion: @escaping (Result<Bool, any Error>) -> Void) { }
-    func lookupAllUnretracted(managerIdentifier: String, completion: @escaping (Result<[LoopKit.PersistedAlert], any Error>) -> Void) { }
-    func lookupAllUnacknowledgedUnretracted(managerIdentifier: String, completion: @escaping (Result<[LoopKit.PersistedAlert], any Error>) -> Void) { }
+    func doesIssuedAlertExist(identifier: LoopKit.Alert.Identifier) async throws -> Bool { return false }
+    func lookupAllUnretracted(managerIdentifier: String) async throws -> [LoopKit.PersistedAlert] { return [] }
+    func lookupAllUnacknowledgedUnretracted(managerIdentifier: String) async throws -> [LoopKit.PersistedAlert] { return [] }
     func recordRetractedAlert(_ alert: LoopKit.Alert, at date: Date) { }
 }
 
@@ -450,7 +451,7 @@ class MockGlucoseStorage: GlucoseStorage {
     }
     
     // Helper method for tests
-    func addGlucoseReading(quantity: HKQuantity, date: Date) async {
+    func addGlucoseReading(quantity: LoopQuantity, date: Date) async {
         let sample = NewGlucoseSample(
             date: date,
             quantity: quantity,

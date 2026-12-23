@@ -21,7 +21,7 @@ struct ClosedLoopTests {
     @Test func baselineIoB() throws {
         let startDate = Date.f("2018-07-15 03:34:29 +0000")
         let endDate = startDate + 6.hoursToSeconds()
-        let dose = DoseEntry(type: .tempBasal, startDate: startDate, endDate: endDate, value: 0.4, unit: .unitsPerHour, insulinType: .humalog, isMutable: false)
+        let dose = DoseEntry(type: .tempBasal, startDate: startDate, endDate: endDate, value: 0.4, unit: .unitsPerHour, decisionId: nil, insulinType: .humalog, isMutable: false)
 
         let iob = dose.insulinOnBoard(at: endDate)
         // From the Python unit tests
@@ -197,7 +197,7 @@ struct ClosedLoopTests {
         let settings = MockSettingsStorage()
         let glucoseStorage = MockGlucoseStorage()
         let insulinStorage = MockInsulinStorage()
-        await glucoseStorage.addGlucoseReading(quantity: HKQuantity(unit: .milligramsPerDeciliter, doubleValue: 150), date: now)
+        await glucoseStorage.addGlucoseReading(quantity: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: 150), date: now)
         insulinStorage.mockLastPumpSync = now
         let store = try GRDBLoopRecordStore(inMemoryCreatedAt: .distantPast)
         let runner = makeClosedLoopService(
