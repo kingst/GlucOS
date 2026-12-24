@@ -9,7 +9,7 @@
 //  soon side of the clock. See dev/backlog/exercise.md §2 and §6.
 //
 //  Exercise soon is what was called exercise when these were written, and it
-//  still does exactly what that did. The table of numbers for all five kinds
+//  still does exactly what that did. The table of numbers for all seven kinds
 //  is in `SettingsAutomationPolicyTests`, and the status rule itself is in
 //  `OverrideGuardrailsTests`.
 //

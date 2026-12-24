@@ -20,8 +20,15 @@
 //  The pipeline asks once per tick: the PID error, the ML dynamic-ISF scaling
 //  and the micro-bolus gate all follow the target this returns, and the PID
 //  doses with the basal rate and insulin sensitivity the dosing override
-//  scales. Both come from the one read of the open row, so a tick never pairs
-//  one override's target with another's multiplier.
+//  scales. Both come from the one row, so a tick never pairs one override's
+//  target with another's multiplier.
+//
+//  That row is the override that was on at the tick's time. A tick's time is
+//  fixed when it starts and the override is read later in it, so a cancel or
+//  a superseding start can land in between. The tick then doses with the row
+//  it began under, which has been closed since, and the change takes effect
+//  on the next tick (`overrideInEffect`). A change from one override to
+//  another therefore never leaves a tick with neither.
 //
 //  An override is a pure function of a stored row and the clock, evaluated on
 //  every call (meal-soon §3). There is no in-memory state to restore, so nothing
@@ -36,9 +43,13 @@ import Foundation
 
 public protocol TargetGlucoseService {
     /// What the pipeline doses with at `at`: the target, and the dosing
-    /// override if one is on, both inside `OverrideGuardrails`. No store, a
-    /// failing read, no open row, or an open row that is not in effect at
-    /// `at` all give the settings target and no dosing override.
+    /// override if one is on, both inside `OverrideGuardrails`.
+    ///
+    /// The override is the one that was on at `at`: the open row when it is
+    /// in effect at `at`, and otherwise the row that was and has been closed
+    /// since, by a cancel or by a start that superseded it. No store, a
+    /// failing read, or no such row give the settings target and no dosing
+    /// override.
     func targetGlucose(at: Date, settings: CodableSettings) async -> TargetGlucose
 
     /// Open an override with `effect` at `at` that expires at `at + duration`.
@@ -92,6 +103,11 @@ actor LocalTargetGlucoseService: TargetGlucoseService {
     /// settings target.
     private let recordStore: LoopRecordStore?
     private let observableState: AppObservableState
+    /// The clock at a read, as distinct from the `at` a caller asks about.
+    /// Only `overrideInEffect` uses it, to tell a row that was closed while a
+    /// tick was in flight from one whose end is in the future because the
+    /// clock was set back.
+    private let now: @Sendable () -> Date
     private let log = DiagnosticLog(category: "TargetGlucoseService")
 
     /// Counts starts and cancels: once when one begins and once when its
@@ -110,16 +126,58 @@ actor LocalTargetGlucoseService: TargetGlucoseService {
     /// `observableState.targetOverride` is hydrated lazily by the first
     /// `activeOverride` call, which the views make on appear and the loop makes
     /// on its first tick.
-    init(recordStore: LoopRecordStore?, observableState: AppObservableState) {
+    init(recordStore: LoopRecordStore?, observableState: AppObservableState, now: @escaping @Sendable () -> Date = { Date() }) {
         self.recordStore = recordStore
         self.observableState = observableState
+        self.now = now
     }
 
     func targetGlucose(at: Date, settings: CodableSettings) async -> TargetGlucose {
-        // The one read of the open row. The target and the dosing override
-        // both come from it, through the one rule that can build the answer.
-        let open = await activeOverride(at: at)
-        return OverrideGuardrails.resolve(override: open, at: at, settingsTargetMgDl: settings.targetGlucoseInMgDl)
+        // The one row this tick doses with. The target and the dosing
+        // override both come from it, through the one rule that can build
+        // the answer.
+        let override = await overrideInEffect(at: at)
+        return OverrideGuardrails.resolve(override: override, at: at, settingsTargetMgDl: settings.targetGlucoseInMgDl)
+    }
+
+    /// The override that was on at `at`, which is what a tick at `at` doses
+    /// with: the open row when it is in effect at `at`, and otherwise the row
+    /// that was and has been closed since.
+    ///
+    /// A tick's time is fixed when it starts, before the CGM and the pump are
+    /// read, and its override is read seconds later. A cancel or a
+    /// superseding start can land in between, and the open row is then no
+    /// answer for `at`: there is none, or it began after `at`. Taking that
+    /// to mean "nothing is on" is wrong when one override replaced another,
+    /// because one of the two was on at every instant. On 2026-12-04 one
+    /// override replaced another 0.35 s after a tick began, both holding the
+    /// target at 140 with a 0.6 dose multiplier. The tick found neither,
+    /// dosed toward the settings target of 90 and gave a 1.25 U micro-bolus.
+    ///
+    /// So the tick doses with the row it began under, as that row stood at
+    /// `at`. A start closes the row before it at the instant it begins, in
+    /// one transaction, so the two rows' lives meet with no gap, and a tick
+    /// gets one or the other whenever its read lands. A cancel that lands
+    /// after a tick began takes effect on the next tick, as a start that
+    /// lands after one began always has.
+    ///
+    /// Only a row closed by `now` counts. One whose end is later than the
+    /// clock was not closed while this tick was in flight: the clock has been
+    /// set back, and what was on before then must not come back on.
+    ///
+    /// Nothing is written or published for the closed row. What the screens
+    /// show is what the store holds now, which `activeOverride` publishes.
+    private func overrideInEffect(at: Date) async -> TargetOverride? {
+        if let open = await activeOverride(at: at) { return open }
+        guard let recordStore else { return nil }
+        do {
+            guard let closed = try await recordStore.targetOverride(openAt: at, closedBy: now()) else { return nil }
+            return OverrideGuardrails.asItStood(closed, at: at)
+        } catch {
+            // Fails toward the settings target and no dosing override.
+            log.error("could not read the target override closed since %{public}@; using the settings target: %{public}@", "\(at)", String(describing: error))
+            return nil
+        }
     }
 
     func start(policyIdentifier: String, effect: OverrideEffect, at: Date, duration: TimeInterval, settings: CodableSettings) async throws {

@@ -300,7 +300,9 @@ struct ClosedLoopTests {
         // Written out, not read back from the kind. Exercise is the one kind
         // with both a target and a dosing override.
         let expected: [(kind: TargetOverrideKind, dosingMultiplier: Double, overridePolicy: String, overrideTarget: Double?)] = [
-            (.digestion, 1.3, "digestion", nil),
+            (.digestion13, 1.3, "digestion", nil),
+            (.digestion14, 1.4, "digestion14", nil),
+            (.digestion15, 1.5, "digestion15", nil),
             (.exercise, 0.6, "exercise", 140),
             (.postExercise, 0.8, "postExercise", nil)
         ]
@@ -333,9 +335,10 @@ struct ClosedLoopTests {
             #expect(abs(baseline - expectedBaseline) <= 1e-9, "the PID's own baseline follows the scaled basal rate")
 
             // The bounds do not move: the guardrail still clamps at the
-            // settings max basal rate, which Digestion's PID output is over.
+            // settings max basal rate, which the PID output of each
+            // digestion setting is over.
             #expect(run.outputs.candidates.physiologicalTempBasal <= settings.maxBasalRateUnitsPerHour)
-            if kind == .digestion {
+            if [.digestion13, .digestion14, .digestion15].contains(kind) {
                 #expect(pid.tempBasal > settings.maxBasalRateUnitsPerHour)
                 #expect(run.outputs.candidates.physiologicalTempBasal == settings.maxBasalRateUnitsPerHour)
             }
@@ -352,14 +355,14 @@ struct ClosedLoopTests {
 
         // With the target unchanged the whole PID dose scales by the
         // multiplier: more insulin above 1, less below.
-        let digestionRun = try await tick(kind: .digestion, at: now, pumpManager: pumpManager, deviceManager: deviceManager)
+        let digestionRun = try await tick(kind: .digestion13, at: now, pumpManager: pumpManager, deviceManager: deviceManager)
         let postExerciseRun = try await tick(kind: .postExercise, at: now, pumpManager: pumpManager, deviceManager: deviceManager)
         let settingsTempBasal = settingsRun.outputs.pidTempBasalResult.tempBasal
         #expect(abs(digestionRun.outputs.pidTempBasalResult.tempBasal - 1.3 * settingsTempBasal) <= 1e-9)
         #expect(abs(postExerciseRun.outputs.pidTempBasalResult.tempBasal - 0.8 * settingsTempBasal) <= 1e-9)
     }
 
-    /// The pipeline sees the guardrails, not just the five settings' numbers.
+    /// The pipeline sees the guardrails, not just the seven settings' numbers.
     /// An open row with a target offset and a multiplier far outside their
     /// ranges, which `start` would have refused, reaches the PID clamped: a
     /// target of 200 and a multiplier of 1.5.
@@ -439,7 +442,7 @@ struct ClosedLoopTests {
             )
         }
 
-        let kinds: [TargetOverrideKind?] = [nil, .digestion, .exercise, .postExercise]
+        let kinds: [TargetOverrideKind?] = [nil, .digestion13, .digestion14, .digestion15, .exercise, .postExercise]
         for kind in kinds {
             // A fresh PID per run, so the only difference is the override.
             let pipeline = DosingPipeline(

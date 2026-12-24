@@ -802,7 +802,7 @@ struct LoopRecordStoreTests {
 
     /// The raw values are what is on disk, so they are part of the schema.
     @Test func theKindRawValuesAreWhatIsStored() {
-        #expect(TargetOverrideKind.allCases.map { $0.rawValue } == ["mealSoon", "digestion", "exerciseSoon", "exercise", "postExercise"])
+        #expect(TargetOverrideKind.allCases.map { $0.rawValue } == ["mealSoon", "digestion", "digestion14", "digestion15", "exerciseSoon", "exercise", "postExercise"])
     }
 
     // MARK: - Schema v4: the effect on the row (dev/backlog/override-mechanism.md)
@@ -890,7 +890,7 @@ struct LoopRecordStoreTests {
 
         let mealSoon = try await start(first, at: at - 3.hoursToSeconds())
         try await first.endTargetOverride(id: mealSoon.id, at: at - 160.minutesToSeconds(), reason: .manualBolus)
-        let digestion = try await start(first, at: at - 2.hoursToSeconds(), kind: .digestion, duration: 2.hoursToSeconds())
+        let digestion = try await start(first, at: at - 2.hoursToSeconds(), kind: .digestion13, duration: 2.hoursToSeconds())
         // Starting exercise closes digestion as cancelled, and is left open.
         let exercise = try await start(first, at: at - 30.minutesToSeconds(), kind: .exercise, duration: 1.hoursToSeconds())
         try await first.record(LoopRecordFixtures.dosed(at: at - 5.minutesToSeconds(), overridePolicy: "exercise", overrideTargetGlucoseInMgDl: 142.5, overrideBasalRate: 0.51, overrideInsulinSensitivity: 77.5), safetyState: nil, at: at)
@@ -977,6 +977,88 @@ struct LoopRecordStoreTests {
 
         let second = try await start(store, at: at + 2.hoursToSeconds())
         #expect(try await store.openTargetOverride() == second)
+    }
+
+    /// The row a loop tick began under, once a later start has closed it. A
+    /// start closes the row before it at the instant it begins, so the two
+    /// rows' lives meet with no gap: every instant from the first start on
+    /// is in the closed row or in the open one, and never in neither.
+    @Test func theRowOpenAtAnInstantAndClosedSinceIsTheOneAStartSuperseded() async throws {
+        let store = try makeStore()
+        let clock = at + 1.hoursToSeconds()
+        #expect(try await store.targetOverride(openAt: at, closedBy: clock) == nil)
+
+        let first = try await start(store, at: at)
+        #expect(try await store.targetOverride(openAt: at + 1.minutesToSeconds(), closedBy: clock) == nil, "an open row is `openTargetOverride`'s")
+
+        let handoff = at + 10.minutesToSeconds()
+        let second = try await start(store, at: handoff, kind: .exercise)
+        let superseded = try #require(try await store.targetOverrides(since: .distantPast).first)
+        #expect(superseded.id == first.id)
+        #expect(superseded.endedAt == handoff)
+
+        // A tick that began a quarter of a second before the handoff began
+        // under the first.
+        #expect(try await store.targetOverride(openAt: handoff - 0.25, closedBy: clock) == superseded)
+        #expect(try await store.targetOverride(openAt: at, closedBy: clock) == superseded, "the start instant is inside")
+        #expect(try await store.targetOverride(openAt: at - 1, closedBy: clock) == nil, "it had not started")
+        // From the handoff on, the open row is the answer.
+        #expect(try await store.targetOverride(openAt: handoff, closedBy: clock) == nil, "the end instant is outside")
+        #expect(try await store.targetOverride(openAt: handoff + 1, closedBy: clock) == nil)
+        #expect(try await store.openTargetOverride() == second)
+        #expect(second.startedAt == handoff)
+    }
+
+    @Test func theRowOpenAtAnInstantAndClosedSinceIsTheOneACancelClosed() async throws {
+        let store = try makeStore()
+        let clock = at + 1.hoursToSeconds()
+        let override = try await start(store, at: at, kind: .digestion13, duration: 2.hoursToSeconds())
+        let cancelledAt = at + 20.minutesToSeconds()
+        try await store.endTargetOverride(id: override.id, at: cancelledAt, reason: .cancelled)
+        let cancelled = try #require(try await store.targetOverrides(since: .distantPast).first)
+        #expect(cancelled.endReason == .cancelled)
+
+        #expect(try await store.targetOverride(openAt: cancelledAt - 0.25, closedBy: clock) == cancelled)
+        #expect(try await store.targetOverride(openAt: cancelledAt, closedBy: clock) == nil)
+        #expect(try await store.targetOverride(openAt: cancelledAt + 1.minutesToSeconds(), closedBy: clock) == nil)
+    }
+
+    /// A row whose end is later than the clock was not closed while a tick
+    /// was in flight: the clock has been set back. It is not returned, so
+    /// what was on before then does not come back on.
+    @Test func aRowThatEndsLaterThanTheClockIsNotReturned() async throws {
+        let store = try makeStore()
+        _ = try await start(store, at: at)
+        let handoff = at + 10.minutesToSeconds()
+        _ = try await start(store, at: handoff, kind: .exercise)
+        let superseded = try #require(try await store.targetOverrides(since: .distantPast).first)
+
+        let tickAt = handoff - 0.25
+        #expect(try await store.targetOverride(openAt: tickAt, closedBy: handoff - 0.125) == nil)
+        #expect(try await store.targetOverride(openAt: tickAt, closedBy: tickAt) == nil)
+        #expect(try await store.targetOverride(openAt: tickAt, closedBy: handoff) == superseded, "closed by the clock's own instant counts")
+        #expect(try await store.targetOverride(openAt: tickAt, closedBy: handoff + 2) == superseded)
+    }
+
+    /// Several changes in a row. Each instant is in exactly one row's life,
+    /// so the row found for it is the one that was on then, and not the
+    /// newest closed row.
+    @Test func eachInstantFindsTheRowThatWasOpenThen() async throws {
+        let store = try makeStore()
+        let clock = at + 5.hoursToSeconds()
+        _ = try await start(store, at: at, kind: .mealSoon)
+        _ = try await start(store, at: at + 10.minutesToSeconds(), kind: .exerciseSoon, duration: 2.hoursToSeconds())
+        _ = try await start(store, at: at + 20.minutesToSeconds(), kind: .exercise)
+        let open = try await start(store, at: at + 30.minutesToSeconds(), kind: .postExercise, duration: 2.hoursToSeconds())
+
+        let found: [TargetOverrideKind?] = [
+            try await store.targetOverride(openAt: at + 5.minutesToSeconds(), closedBy: clock)?.kind,
+            try await store.targetOverride(openAt: at + 15.minutesToSeconds(), closedBy: clock)?.kind,
+            try await store.targetOverride(openAt: at + 25.minutesToSeconds(), closedBy: clock)?.kind,
+            try await store.targetOverride(openAt: at + 35.minutesToSeconds(), closedBy: clock)?.kind
+        ]
+        #expect(found == [.mealSoon, .exerciseSoon, .exercise, nil])
+        #expect(try await store.openTargetOverride() == open)
     }
 
     @Test func endingAnOverrideIsFirstWriterWins() async throws {
