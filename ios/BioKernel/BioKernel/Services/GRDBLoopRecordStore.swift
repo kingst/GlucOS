@@ -1001,6 +1001,30 @@ actor GRDBLoopRecordStore: LoopRecordStore {
         }
     }
 
+    func targetOverride(openAt at: Date, closedBy now: Date) async throws -> TargetOverride? {
+        do {
+            return try await dbQueue.read { db in
+                // `ended_at > ?` leaves out the open row, whose `ended_at` is
+                // NULL. A start closes the row before it at the instant it
+                // begins, so the lives of two rows do not overlap and at
+                // most one row matches. The order only matters for rows a
+                // clock that was set back has left overlapping.
+                try TargetOverrideRow.fetchOne(
+                    db,
+                    sql: """
+                        SELECT * FROM target_override
+                        WHERE started_at <= ? AND ended_at > ? AND ended_at <= ?
+                        ORDER BY started_at DESC, id DESC
+                        LIMIT 1
+                        """,
+                    arguments: [at.timeIntervalSince1970, at.timeIntervalSince1970, now.timeIntervalSince1970]
+                )?.toDomain()
+            }
+        } catch {
+            throw LoopRecordStoreError.readFailed("targetOverride(openAt:closedBy:) failed: \(error)")
+        }
+    }
+
     func endTargetOverride(id: Int64, at: Date, reason: TargetOverrideEndReason) async throws {
         do {
             try await dbQueue.write { db in

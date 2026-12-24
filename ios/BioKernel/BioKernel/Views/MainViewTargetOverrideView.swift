@@ -50,14 +50,19 @@ struct MainViewTargetOverrideView: View {
     }
 }
 
-/// How each of the five settings is named and coloured, everywhere it shows:
+/// How each of the seven settings is named and coloured, everywhere it shows:
 /// the banner, the Settings automation screen, the settings home row and the
 /// glucose chart's legend. Adding a setting adds an arm to each of these.
+///
+/// The three digestion settings differ only in their dosing multiplier, so
+/// the multiplier is in their names and they share a colour.
 extension TargetOverrideKind {
     var title: String {
         switch self {
         case .mealSoon: return "Meal soon"
-        case .digestion: return "Digestion"
+        case .digestion13: return "Digestion 1.3x"
+        case .digestion14: return "Digestion 1.4x"
+        case .digestion15: return "Digestion 1.5x"
         case .exerciseSoon: return "Exercise soon"
         case .exercise: return "Exercise"
         case .postExercise: return "Post exercise"
@@ -66,11 +71,14 @@ extension TargetOverrideKind {
 
     /// What the banner calls the setting while it is on. The target and the
     /// dosing multiplier are not in it: they are on the Settings automation
-    /// screen.
+    /// screen. The digestion settings are the exception, because the
+    /// multiplier is what tells one of them from another.
     var bannerTitle: String {
         switch self {
         case .mealSoon: return "Meal happening soon"
-        case .digestion: return "Digesting"
+        case .digestion13: return "Digesting 1.3x"
+        case .digestion14: return "Digesting 1.4x"
+        case .digestion15: return "Digesting 1.5x"
         case .exerciseSoon: return "Exercising soon"
         case .exercise: return "Exercising"
         case .postExercise: return "Post exercise"
@@ -80,7 +88,7 @@ extension TargetOverrideKind {
     var color: Color {
         switch self {
         case .mealSoon: return AppColors.deepIndigo
-        case .digestion: return AppColors.bronze
+        case .digestion13, .digestion14, .digestion15: return AppColors.bronze
         case .exerciseSoon: return AppColors.teal
         case .exercise: return AppColors.berry
         case .postExercise: return AppColors.slate
@@ -89,7 +97,7 @@ extension TargetOverrideKind {
 }
 
 /// The name and colour for a policy identifier, which is what an override row
-/// and a recorded tick carry. One of the five settings looks the way its kind
+/// and a recorded tick carry. One of the seven settings looks the way its kind
 /// says. An identifier this build does not know, from another source or a
 /// newer build, is "Override" in a neutral colour: it still doses, so it
 /// still shows.

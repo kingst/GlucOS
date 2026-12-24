@@ -114,6 +114,20 @@ protocol LoopRecordStore: Sendable {
     /// identifier this build does not know is returned like any other.
     func openTargetOverride() async throws -> TargetOverride?
 
+    /// The row that was open at `at` and has been closed by `now`: started at
+    /// or before `at`, and ended after `at` and no later than `now`. nil when
+    /// there is none. Returned as stored, with its `endedAt` and `endReason`.
+    ///
+    /// For a loop tick, whose time is fixed when it starts and whose override
+    /// is read later in it. A cancel or a superseding start that lands in
+    /// between closes the row the tick began under, and `openTargetOverride`
+    /// no longer returns it. This does.
+    ///
+    /// `now` is the clock at the read. A row whose end is later than that was
+    /// not closed while anything was in flight: the clock has been set back,
+    /// and what was on before then must not come back on.
+    func targetOverride(openAt at: Date, closedBy now: Date) async throws -> TargetOverride?
+
     /// Close a row. A no-op when it is already closed — first writer wins — so
     /// the per-tick observer and the switch can race without either overwriting
     /// the other's reason.

@@ -9,7 +9,7 @@ import SwiftUI
 
 /// The switches for the settings automations: meal soon
 /// (dev/backlog/meal-soon.md §7.1), exercise soon (dev/backlog/exercise.md §4),
-/// and digestion, exercise and post exercise
+/// and the three digestion settings, exercise and post exercise
 /// (dev/backlog/more-settings-automation.md).
 ///
 /// A status section at the top says what is in effect now: which setting is
@@ -88,8 +88,8 @@ struct SettingsAutomationView: View {
                 }
             }
         }
-        // Six short sections: close them up so the status and most of the
-        // switches are on screen together.
+        // Eight short sections: close them up so the status and as many of
+        // the switches as fit are on screen together.
         .listSectionSpacing(.compact)
         .modifier(NavigationModifier())
         .navigationTitle("Settings automation")
@@ -244,7 +244,7 @@ struct SettingsAutomationView: View {
     // MARK: - Mirroring and the service
 
     /// Makes the switches and the running setting's picker show the published
-    /// override. An override from a source that is not one of the five leaves
+    /// override. An override from a source that is not one of the seven leaves
     /// every switch off, and the Status section still says what it does.
     private func mirrorPublishedOverride() {
         // A request that has not come back yet will publish something newer

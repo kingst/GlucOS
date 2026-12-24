@@ -69,16 +69,34 @@ override manager from the settings. It supersedes three things here,
 each marked where it appears: a manual bolus no longer ends meal soon,
 what the target source of a tick is, and the dosing override flag.
 
-### The five settings
+One more was revised on 2026-12-05: Digestion is three settings, one
+per dosing multiplier, and runs for 3h by default. It is marked where
+it appears.
+
+### The seven settings
 
 | Setting | Kind in code | Target | `dosingMultiplier` | Default | Duration choices |
 |---|---|---|---|---|---|
 | Meal soon | `mealSoon` | settings target - 15, floor 75 | none | 60m | 30m to 2h, 30m steps |
-| Digestion | `digestion` | unchanged | 1.3 | 2h | 30m to 3h, 30m steps |
+| Digestion 1.3x | `digestion13`, stored as `digestion` | unchanged | 1.3 | 3h | 30m to 3h, 30m steps |
+| Digestion 1.4x | `digestion14` | unchanged | 1.4 | 3h | 30m to 3h, 30m steps |
+| Digestion 1.5x | `digestion15` | unchanged | 1.5 | 3h | 30m to 3h, 30m steps |
 | Exercise soon | `exerciseSoon` | settings target + 50 | none | 2h | 30m, 1h, 1h30, 2h, 3h, 4h |
 | Exercise | `exercise` | settings target + 50 | 0.6 | 1h | 30m to 3h, 30m steps |
 | Post exercise | `postExercise` | unchanged | 0.8 | 30m | 30m, 1h, 1h30 |
 
+  * Revised 2026-12-05: Digestion is three settings where it was one:
+    Digestion 1.3x, Digestion 1.4x and Digestion 1.5x. Each is named
+    for its dosing multiplier, which is the only thing they differ in,
+    and each has its own section on the Settings automation screen.
+    Their default duration is 3h, where Digestion's was 2h. The banner
+    names the multiplier too ("Digesting 1.4x, ends at 8:17 AM"),
+    because it is what tells one from another, and all three use
+    Digestion's colour. Digestion 1.3x is what Digestion was and is
+    still stored as `digestion`, so there is no migration. 1.5 is the
+    top of the override guardrail's range. Where the rest of this
+    document says "Digestion" it means any of the three, and where it
+    counts five settings there are now seven.
   * Meal soon and exercise soon do exactly what meal soon and exercise
     do today. Exercise soon keeps its picker, including the 4h
     maximum.

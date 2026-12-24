@@ -10,10 +10,10 @@
 //  dev/backlog/override-mechanism.md, "Guardrails" and "Ending is on the
 //  clock".
 //
-//  This is the mechanism, so nothing here names one of the five settings.
+//  This is the mechanism, so nothing here names one of the seven settings.
 //  Every row is built by hand under a made-up policy identifier, including
 //  the ones `start` would have refused: `resolve` is the last word for a row
-//  that did not come through `start`. The five settings' own numbers are in
+//  that did not come through `start`. The seven settings' own numbers are in
 //  `SettingsAutomationPolicyTests`.
 //
 
@@ -201,6 +201,63 @@ struct OverrideGuardrailsTests {
             #expect(OverrideGuardrails.status(of: closed, at: at) == .ended(at: endedAt, reason: reason))
         }
         #expect(resolved(closed) == .settings(90), "a closed row is a log entry and is never in effect")
+    }
+
+    // MARK: - asItStood: a row closed after a tick began
+
+    /// A tick's time is fixed when it starts and its override is read later
+    /// in it, so the row it began under can have been closed by then. As it
+    /// stood at the tick's time it was open, and it is judged as that.
+    @Test(arguments: [TargetOverrideEndReason.cancelled, .expired, .manualBolus])
+    func aRowClosedAfterAnInstantIsTheOpenRowItThenWas(reason: TargetOverrideEndReason) {
+        let endedAt = startedAt + 5.minutesToSeconds()
+        let closed = override(targetOffsetMgDl: 50, dosingMultiplier: 0.6, endedAt: endedAt, endReason: reason)
+        let open = override(targetOffsetMgDl: 50, dosingMultiplier: 0.6)
+
+        for at in [startedAt, startedAt + 1.minutesToSeconds(), endedAt - 0.25] {
+            let stood = OverrideGuardrails.asItStood(closed, at: at)
+            #expect(stood == open, "the same row, with the end left off")
+            #expect(OverrideGuardrails.status(of: stood, at: at) == .active)
+            #expect(OverrideGuardrails.resolve(override: stood, at: at, settingsTargetMgDl: 90).fields == .target(policy, mgDl: 140, settingsMgDl: 90, dosingMultiplier: 0.6))
+        }
+    }
+
+    /// The end instant is outside, as an expiry is.
+    @Test func aRowClosedAtOrBeforeAnInstantStaysClosed() {
+        let endedAt = startedAt + 5.minutesToSeconds()
+        let closed = override(targetOffsetMgDl: 50, dosingMultiplier: 0.6, endedAt: endedAt, endReason: .cancelled)
+
+        for at in [endedAt, endedAt + 1, startedAt + 5.hoursToSeconds()] {
+            let stood = OverrideGuardrails.asItStood(closed, at: at)
+            #expect(stood == closed)
+            #expect(OverrideGuardrails.resolve(override: stood, at: at, settingsTargetMgDl: 90).fields == .settings(90))
+        }
+    }
+
+    @Test func anOpenRowIsAsItStands() {
+        let open = override(targetOffsetMgDl: -15)
+        for at in [startedAt - 1, startedAt, startedAt + 30.minutesToSeconds(), startedAt + 5.hoursToSeconds()] {
+            #expect(OverrideGuardrails.asItStood(open, at: at) == open)
+        }
+    }
+
+    /// Leaving the end off does not take the row off the clock. One hour
+    /// long and cancelled at 90 minutes, with nothing evaluating it in
+    /// between: at 70 minutes it had already expired, and before it started
+    /// it had not started.
+    @Test func aRowAsItStoodIsStillOnTheClock() {
+        let expiresAt = startedAt + 1.hoursToSeconds()
+        let closed = override(targetOffsetMgDl: -15, endedAt: startedAt + 90.minutesToSeconds(), endReason: .cancelled)
+
+        let afterExpiry = startedAt + 70.minutesToSeconds()
+        let expired = OverrideGuardrails.asItStood(closed, at: afterExpiry)
+        #expect(OverrideGuardrails.status(of: expired, at: afterExpiry) == .ended(at: expiresAt, reason: .expired))
+        #expect(OverrideGuardrails.resolve(override: expired, at: afterExpiry, settingsTargetMgDl: 90).fields == .settings(90))
+
+        let beforeStart = startedAt - 1
+        let notStarted = OverrideGuardrails.asItStood(closed, at: beforeStart)
+        #expect(OverrideGuardrails.status(of: notStarted, at: beforeStart) == .notStarted)
+        #expect(OverrideGuardrails.resolve(override: notStarted, at: beforeStart, settingsTargetMgDl: 90).fields == .settings(90))
     }
 
     @Test func isActiveIsOpenStartedAndBeforeExpiry() {

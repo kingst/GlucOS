@@ -37,10 +37,15 @@ struct TargetGlucoseServiceTests {
 
     // MARK: - Fixtures
 
-    private func makeService(store: LoopRecordStore?) -> (service: LocalTargetGlucoseService, state: AppObservableState) {
+    /// `clock` is what the service's own clock reads, for the tests that set
+    /// it back. With none it is the real clock, which is later than every
+    /// time in this file.
+    private func makeService(store: LoopRecordStore?, clock: Date? = nil) -> (service: LocalTargetGlucoseService, state: AppObservableState) {
         let state = AppObservableState()
-        let service = LocalTargetGlucoseService(recordStore: store, observableState: state)
-        return (service, state)
+        guard let clock else {
+            return (LocalTargetGlucoseService(recordStore: store, observableState: state), state)
+        }
+        return (LocalTargetGlucoseService(recordStore: store, observableState: state, now: { clock }), state)
     }
 
     /// What each kind reports with a settings target of 90: the target it
@@ -51,8 +56,12 @@ struct TargetGlucoseServiceTests {
         switch kind {
         case .mealSoon:
             return .target("mealSoon", mgDl: 75, settingsMgDl: 90)
-        case .digestion:
+        case .digestion13:
             return .dosingOnly("digestion", settingsMgDl: 90, dosingMultiplier: 1.3)
+        case .digestion14:
+            return .dosingOnly("digestion14", settingsMgDl: 90, dosingMultiplier: 1.4)
+        case .digestion15:
+            return .dosingOnly("digestion15", settingsMgDl: 90, dosingMultiplier: 1.5)
         case .exerciseSoon:
             return .target("exerciseSoon", mgDl: 140, settingsMgDl: 90)
         case .exercise:
@@ -180,7 +189,7 @@ struct TargetGlucoseServiceTests {
     @Test func aFailedCancelThrowsAndTheOverrideStaysPublished() async throws {
         let store = MockLoopRecordStore()
         let (service, state) = makeService(store: store)
-        try await service.start(.digestion, at: now, duration: 2.hoursToSeconds(), settings: settings.snapshot())
+        try await service.start(.digestion13, at: now, duration: 2.hoursToSeconds(), settings: settings.snapshot())
         let published = try #require(state.targetOverride)
 
         await store.setFailWrites(true)
@@ -188,7 +197,7 @@ struct TargetGlucoseServiceTests {
             try await service.cancelOverride(at: now + 10.minutesToSeconds())
         }
         #expect(state.targetOverride == published)
-        #expect(await service.targetGlucose(at: now + 11.minutesToSeconds(), settings: settings.snapshot()).fields == expectedAnswer(for: .digestion))
+        #expect(await service.targetGlucose(at: now + 11.minutesToSeconds(), settings: settings.snapshot()).fields == expectedAnswer(for: .digestion13))
 
         // A read that fails is a failed cancel too, and with the store
         // unreadable nothing is published as on.
@@ -261,7 +270,7 @@ struct TargetGlucoseServiceTests {
     @Test func aRefusedStartDoesNotSupersedeTheOpenOverride() async throws {
         let store = try GRDBLoopRecordStore(inMemoryCreatedAt: .distantPast)
         let (service, state) = makeService(store: store)
-        try await service.start(.digestion, at: now, duration: 2.hoursToSeconds(), settings: settings.snapshot())
+        try await service.start(.digestion13, at: now, duration: 2.hoursToSeconds(), settings: settings.snapshot())
         let published = try #require(state.targetOverride)
 
         await #expect(throws: OverrideGuardrailViolation.dosingMultiplierOutOfRange) {
@@ -304,7 +313,7 @@ struct TargetGlucoseServiceTests {
             (.mealSoon, 45.minutesToSeconds()),
             (.mealSoon, 3.hoursToSeconds()),
             (.postExercise, 4.hoursToSeconds()),
-            (.digestion, 7.minutesToSeconds())
+            (.digestion13, 7.minutesToSeconds())
         ]
         for (kind, duration) in started {
             #expect(!kind.durations.contains(duration))
@@ -369,7 +378,7 @@ struct TargetGlucoseServiceTests {
 
     // MARK: - A policy the mechanism has never heard of
 
-    /// The policy identifier is a label. A source that is not one of the five
+    /// The policy identifier is a label. A source that is not one of the seven
     /// settings starts, doses and expires like any of them, under its own
     /// identifier, with nothing changed in the service or the store.
     @Test func anUnknownPolicyIdentifierStartsDosesAndExpires() async throws {
@@ -379,7 +388,7 @@ struct TargetGlucoseServiceTests {
 
         try await service.start(policyIdentifier: "ai.picked-target", effect: effect, at: now, duration: 45.minutesToSeconds(), settings: settings.snapshot())
         #expect(state.targetOverride?.policyIdentifier == "ai.picked-target")
-        #expect(state.targetOverride?.kind == nil, "not one of the five")
+        #expect(state.targetOverride?.kind == nil, "not one of the seven")
         #expect(state.targetOverride?.effect == effect)
         #expect(state.targetOverride?.isActive(at: now + 1) == true)
 
@@ -401,14 +410,14 @@ struct TargetGlucoseServiceTests {
         #expect(row.endReason == .expired)
     }
 
-    /// And it is superseded by, and supersedes, one of the five.
+    /// And it is superseded by, and supersedes, one of the seven.
     @Test func anUnknownPolicyAndASettingSupersedeEachOther() async throws {
         let store = try GRDBLoopRecordStore(inMemoryCreatedAt: .distantPast)
         let (service, state) = makeService(store: store)
 
         try await service.start(policyIdentifier: "ai.picked-target", effect: OverrideEffect(targetOffsetMgDl: 20, dosingMultiplier: nil), at: now, duration: 600, settings: settings.snapshot())
-        try await service.start(.digestion, at: now + 60, duration: 2.hoursToSeconds(), settings: settings.snapshot())
-        #expect(state.targetOverride?.kind == .digestion)
+        try await service.start(.digestion13, at: now + 60, duration: 2.hoursToSeconds(), settings: settings.snapshot())
+        #expect(state.targetOverride?.kind == .digestion13)
         try await service.start(policyIdentifier: "ai.picked-target", effect: OverrideEffect(targetOffsetMgDl: 20, dosingMultiplier: nil), at: now + 120, duration: 600, settings: settings.snapshot())
         #expect(await service.targetGlucose(at: now + 121, settings: settings.snapshot()).fields == .target("ai.picked-target", mgDl: 110, settingsMgDl: 90))
 
@@ -455,12 +464,12 @@ struct TargetGlucoseServiceTests {
 
         let later = now + 2.hoursToSeconds()
         await store.setAfterNextEndWrite {
-            try? await service.start(.digestion, at: later, duration: 2.hoursToSeconds(), settings: snapshot)
+            try? await service.start(.digestion13, at: later, duration: 2.hoursToSeconds(), settings: snapshot)
         }
         let answer = await service.targetGlucose(at: later, settings: snapshot)
 
-        #expect(state.targetOverride?.kind == .digestion)
-        #expect(answer.fields == expectedAnswer(for: .digestion))
+        #expect(state.targetOverride?.kind == .digestion13)
+        #expect(answer.fields == expectedAnswer(for: .digestion13))
         let rows = try await store.targetOverrides(since: .distantPast)
         #expect(rows.map { $0.policyIdentifier } == ["mealSoon", "digestion"])
         #expect(rows.map { $0.endReason } == [.expired, nil])
@@ -483,6 +492,153 @@ struct TargetGlucoseServiceTests {
 
         #expect(state.targetOverride == nil)
         #expect(answer.fields == .settings(90))
+    }
+
+    // MARK: - A tick in flight when the override changes
+
+    /// What happened on 2026-12-04. One override held the target at 140 and
+    /// another from the same source replaced it 0.35 s after a tick began.
+    /// The start closed the first row and opened the second at that instant.
+    /// The tick read its override after that, found the open row not started
+    /// at its own time, dosed toward the settings target of 90 and gave a
+    /// 1.25 U micro-bolus. One of the two was on at every instant, so the
+    /// tick doses with the one it began under.
+    @Test func aStartThatLandsAfterATickBeganLeavesTheTickOnTheRowItBeganUnder() async throws {
+        let store = try GRDBLoopRecordStore(inMemoryCreatedAt: .distantPast)
+        let (service, state) = makeService(store: store)
+        let policy = "another-source"
+        let duration = 1.hoursToSeconds()
+        let warmUp = OverrideEffect(targetOffsetMgDl: 50, dosingMultiplier: nil)
+        let workout = OverrideEffect(targetOffsetMgDl: 50, dosingMultiplier: 0.6)
+        try await service.start(policyIdentifier: policy, effect: warmUp, at: now, duration: duration, settings: settings.snapshot())
+
+        let tickAt = now + 55.minutesToSeconds()
+        // A quarter of a second, which a `Date` holds exactly on its way
+        // through the store, so the rows compare equal to these times.
+        let replacedAt = tickAt + 0.25
+        try await service.start(policyIdentifier: policy, effect: workout, at: replacedAt, duration: duration, settings: settings.snapshot())
+
+        #expect(await service.targetGlucose(at: tickAt, settings: settings.snapshot()).fields == .target(policy, mgDl: 140, settingsMgDl: 90),
+                "the override the tick began under, and not the settings target")
+        // The tick changed nothing: the second override is still what is
+        // open and what the screens show.
+        #expect(state.targetOverride?.startedAt == replacedAt)
+        #expect(try await store.openTargetOverride() == state.targetOverride)
+        let rows = try await store.targetOverrides(since: .distantPast)
+        #expect(rows.map { $0.endedAt } == [replacedAt, nil])
+        #expect(rows.map { $0.endReason } == [.cancelled, nil])
+
+        // From the replacement on it is the second override, and before the
+        // first began it is the settings.
+        let second = TargetGlucoseFields.target(policy, mgDl: 140, settingsMgDl: 90, dosingMultiplier: 0.6)
+        #expect(await service.targetGlucose(at: replacedAt, settings: settings.snapshot()).fields == second)
+        #expect(await service.targetGlucose(at: tickAt + 5.minutesToSeconds(), settings: settings.snapshot()).fields == second)
+        #expect(await service.targetGlucose(at: now - 1, settings: settings.snapshot()).fields == .settings(90))
+    }
+
+    /// The same replacement, landing while the tick is suspended on its read
+    /// of the open row. The evaluation reads again, finds the new row not
+    /// started at the tick's time, and the tick doses with the row it began
+    /// under. The new row stays published.
+    @Test func aStartThatLandsWhileATickIsReadingLeavesItOnTheRowItBeganUnder() async throws {
+        let store = MockLoopRecordStore()
+        let (service, state) = makeService(store: store)
+        let snapshot = settings.snapshot()
+        try await service.start(.mealSoon, at: now, duration: MealSoonPolicy.duration, settings: snapshot)
+
+        let tickAt = now + 10.minutesToSeconds()
+        await store.setAfterNextOpenRead {
+            try? await service.start(.exercise, at: tickAt + 0.25, duration: 1.hoursToSeconds(), settings: snapshot)
+        }
+        let answer = await service.targetGlucose(at: tickAt, settings: snapshot)
+
+        #expect(answer.fields == expectedAnswer(for: .mealSoon))
+        #expect(state.targetOverride?.kind == .exercise)
+        #expect(try await store.openTargetOverride() == state.targetOverride)
+        #expect(await service.targetGlucose(at: tickAt + 5.minutesToSeconds(), settings: snapshot).fields == expectedAnswer(for: .exercise))
+    }
+
+    /// A cancel that lands after a tick began takes effect on the next tick,
+    /// the same as a start that does. Nothing is published as on.
+    @Test func aCancelThatLandsAfterATickBeganTakesEffectOnTheNextTick() async throws {
+        let store = try GRDBLoopRecordStore(inMemoryCreatedAt: .distantPast)
+        let (service, state) = makeService(store: store)
+        try await service.start(.digestion13, at: now, duration: 2.hoursToSeconds(), settings: settings.snapshot())
+
+        let tickAt = now + 10.minutesToSeconds()
+        let cancelledAt = tickAt + 0.25
+        try await service.cancelOverride(at: cancelledAt)
+        #expect(state.targetOverride == nil)
+
+        #expect(await service.targetGlucose(at: tickAt, settings: settings.snapshot()).fields == expectedAnswer(for: .digestion13))
+        #expect(state.targetOverride == nil, "the tick does not put it back on the screens")
+        #expect(await service.activeOverride(at: tickAt) == nil, "and it is not the open row")
+
+        #expect(await service.targetGlucose(at: cancelledAt, settings: settings.snapshot()).fields == .settings(90))
+        #expect(await service.targetGlucose(at: tickAt + 5.minutesToSeconds(), settings: settings.snapshot()).fields == .settings(90))
+        let row = try #require(try await store.targetOverrides(since: .distantPast).first)
+        #expect(row.endedAt == cancelledAt)
+        #expect(row.endReason == .cancelled)
+    }
+
+    /// The row a tick began under is still on the clock. Meal soon ran out
+    /// with nothing evaluating it, and Exercise started an hour later, which
+    /// closed its row then. A tick between the two is under neither.
+    @Test func aRowThatHadRunOutBeforeItWasSupersededIsNotBroughtBack() async throws {
+        let store = try GRDBLoopRecordStore(inMemoryCreatedAt: .distantPast)
+        let (service, _) = makeService(store: store)
+        try await service.start(.mealSoon, at: now, duration: MealSoonPolicy.duration, settings: settings.snapshot())
+        let exerciseAt = now + 2.hoursToSeconds()
+        try await service.start(.exercise, at: exerciseAt, duration: 1.hoursToSeconds(), settings: settings.snapshot())
+
+        #expect(await service.targetGlucose(at: now + 59.minutesToSeconds(), settings: settings.snapshot()).fields == expectedAnswer(for: .mealSoon))
+        #expect(await service.targetGlucose(at: now + 60.minutesToSeconds(), settings: settings.snapshot()).fields == .settings(90))
+        #expect(await service.targetGlucose(at: now + 90.minutesToSeconds(), settings: settings.snapshot()).fields == .settings(90))
+        #expect(await service.targetGlucose(at: exerciseAt, settings: settings.snapshot()).fields == expectedAnswer(for: .exercise))
+    }
+
+    /// A clock that was set back. Digestion ran from `now` and was cancelled
+    /// 45 minutes later. With the clock back at ten minutes in, the row's
+    /// end is in the future. It was not closed while a tick was in flight,
+    /// and it does not come back on.
+    @Test func aRowThatEndsLaterThanTheClockIsNotBroughtBack() async throws {
+        let store = try GRDBLoopRecordStore(inMemoryCreatedAt: .distantPast)
+        let digestion = try await store.startTargetOverride(
+            policyIdentifier: TargetOverrideKind.digestion13.policyIdentifier,
+            effect: TargetOverrideKind.digestion13.effect(settingsTargetMgDl: 90),
+            at: now,
+            expiresAt: now + 2.hoursToSeconds(),
+            settingsTargetMgDl: 90
+        )
+        let cancelledAt = now + 45.minutesToSeconds()
+        try await store.endTargetOverride(id: digestion.id, at: cancelledAt, reason: .cancelled)
+
+        let setBack = now + 10.minutesToSeconds()
+        let (service, state) = makeService(store: store, clock: setBack)
+        #expect(await service.targetGlucose(at: setBack, settings: settings.snapshot()).fields == .settings(90))
+        #expect(state.targetOverride == nil)
+
+        // With the clock past the cancel, a tick that began just before it
+        // was in flight when it landed.
+        let (later, _) = makeService(store: store, clock: cancelledAt + 2)
+        #expect(await later.targetGlucose(at: cancelledAt - 0.25, settings: settings.snapshot()).fields == expectedAnswer(for: .digestion13))
+    }
+
+    /// The read of the closed row fails the way the read of the open row
+    /// does: toward the settings target and no dosing override.
+    @Test func aFailingReadOfTheClosedRowReturnsTheSettingsTarget() async throws {
+        let store = MockLoopRecordStore()
+        let (service, state) = makeService(store: store)
+        try await service.start(.digestion13, at: now, duration: 2.hoursToSeconds(), settings: settings.snapshot())
+        let tickAt = now + 10.minutesToSeconds()
+        try await service.start(.exercise, at: tickAt + 0.25, duration: 1.hoursToSeconds(), settings: settings.snapshot())
+
+        // The open row is read, and then the store stops answering.
+        await store.setAfterNextOpenRead {
+            await store.setFailReads(true)
+        }
+        #expect(await service.targetGlucose(at: tickAt, settings: settings.snapshot()).fields == .settings(90))
+        #expect(state.targetOverride?.kind == .exercise, "the open row was read and is still what is published")
     }
 
     // MARK: - Fail directions
@@ -596,7 +752,7 @@ struct TargetGlucoseServiceTests {
     }
 
     /// Exercise can be started at the top of the settings picker's range,
-    /// where it reaches 190. That is the furthest any of the five goes, and
+    /// where it reaches 190. That is the furthest any of the seven goes, and
     /// it is inside the guardrail.
     @Test(arguments: [TargetOverrideKind.exerciseSoon, .exercise])
     func theExerciseSettingsStartAtTheTopOfTheSettingsRange(kind: TargetOverrideKind) async throws {
@@ -711,7 +867,7 @@ struct TargetGlucoseServiceTests {
         #expect(rows.map { $0.endedAt } == [now + 30.minutesToSeconds(), restartedAt + 2.hoursToSeconds()])
     }
 
-    // MARK: - The five settings (dev/backlog/more-settings-automation.md)
+    // MARK: - The seven settings (dev/backlog/more-settings-automation.md)
 
     /// The Status section of the Settings automation screen shows a target
     /// and a multiplier without asking the service. It applies
@@ -739,6 +895,8 @@ struct TargetGlucoseServiceTests {
     @Test func theStatusWritesTheMultiplierTheWayTheScreenShowsIt() {
         #expect(SettingsAutomationView.dosingMultiplierText(for: nil) == "1x")
         #expect(SettingsAutomationView.dosingMultiplierText(for: DosingOverride(dosingMultiplier: 1.3)) == "1.3x")
+        #expect(SettingsAutomationView.dosingMultiplierText(for: DosingOverride(dosingMultiplier: 1.4)) == "1.4x")
+        #expect(SettingsAutomationView.dosingMultiplierText(for: DosingOverride(dosingMultiplier: 1.5)) == "1.5x")
         #expect(SettingsAutomationView.dosingMultiplierText(for: DosingOverride(dosingMultiplier: 0.6)) == "0.6x")
     }
 
@@ -770,13 +928,13 @@ struct TargetGlucoseServiceTests {
         #expect(rows[0].endReason == .expired)
     }
 
-    /// Digestion and post exercise leave the target alone, so their answer
-    /// follows the settings target, clamp included, and still carries the
+    /// The digestion settings and post exercise leave the target alone, so
+    /// their answer follows the settings target, clamp included, and still carries the
     /// multiplier.
     @Test func aDosingOnlyKindFollowsTheSettingsTarget() async throws {
         let store = try GRDBLoopRecordStore(inMemoryCreatedAt: .distantPast)
         let (service, _) = makeService(store: store)
-        try await service.start(.digestion, at: now, duration: 2.hoursToSeconds(), settings: settings.snapshot())
+        try await service.start(.digestion13, at: now, duration: 2.hoursToSeconds(), settings: settings.snapshot())
 
         settings.targetGlucoseInMgDl = 120
         #expect(await service.targetGlucose(at: now, settings: settings.snapshot()).fields == .dosingOnly("digestion", settingsMgDl: 120, dosingMultiplier: 1.3))
@@ -784,7 +942,7 @@ struct TargetGlucoseServiceTests {
         #expect(await service.targetGlucose(at: now, settings: settings.snapshot()).fields == .dosingOnly("digestion", settingsMgDl: 140, dosingMultiplier: 1.3))
     }
 
-    /// All five are mutually exclusive: starting any kind closes whatever is
+    /// All seven are mutually exclusive: starting any kind closes whatever is
     /// open, itself included, as cancelled. The target and the dosing override
     /// both come from the later row, so a tick never pairs one setting's
     /// target with another's multiplier.
@@ -834,7 +992,7 @@ struct TargetGlucoseServiceTests {
 
     /// The fail directions extend the target's: a failing read means the
     /// settings target and no dosing override.
-    @Test(arguments: [TargetOverrideKind.digestion, .exercise, .postExercise])
+    @Test(arguments: [TargetOverrideKind.digestion13, .digestion14, .digestion15, .exercise, .postExercise])
     func aFailingReadDropsTheDosingOverride(kind: TargetOverrideKind) async throws {
         let store = MockLoopRecordStore()
         let (service, state) = makeService(store: store)
@@ -851,7 +1009,7 @@ struct TargetGlucoseServiceTests {
     @Test func aFailingEndWriteStillDropsTheDosingOverride() async throws {
         let store = MockLoopRecordStore()
         let (service, state) = makeService(store: store)
-        try await service.start(.digestion, at: now, duration: 2.hoursToSeconds(), settings: settings.snapshot())
+        try await service.start(.digestion13, at: now, duration: 2.hoursToSeconds(), settings: settings.snapshot())
         await store.setFailWrites(true)
 
         let expired = now + 2.hoursToSeconds()

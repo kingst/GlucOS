@@ -18,7 +18,7 @@
 //  A policy is a named setting such as meal soon. It decides the effect and
 //  the duration, and it calls `start` and `cancel`. Anything that moves from
 //  one state to another, such as ending early or chaining into another
-//  setting, belongs to a policy. The five settings the Settings automation
+//  setting, belongs to a policy. The seven settings the Settings automation
 //  screen offers are `TargetOverrideKind`, in the second half of this file
 //  (dev/backlog/more-settings-automation.md, dev/backlog/meal-soon.md,
 //  dev/backlog/exercise.md).
@@ -82,7 +82,7 @@ public struct DosingOverride: Equatable, Sendable {
 }
 
 /// What one tick doses with, and why: the target, and the dosing override that
-/// came from the same open row.
+/// came from the same row.
 public struct TargetGlucose: Equatable, Sendable {
     /// The target this tick doses toward.
     let mgDl: Double
@@ -165,6 +165,8 @@ public enum TargetOverrideStatus: Equatable {
     /// the tap, which is normal: a tick's time is fixed when it starts and
     /// the target is read later in it. It is also a clock that was set back.
     /// Either way the override is not in effect at `at`, and it is not over.
+    /// What that tick doses with is the row it began under, if there was one
+    /// (`OverrideGuardrails.asItStood`).
     case notStarted
     case active
     case ended(at: Date, reason: TargetOverrideEndReason)
@@ -284,6 +286,30 @@ enum OverrideGuardrails {
         return status(of: override, at: at) == .active
     }
 
+    /// `override` as it stood at `at`: with its end left off when that end
+    /// came after `at`. A row that is open, or that ended at or before `at`,
+    /// comes back as it is.
+    ///
+    /// For the row a loop tick began under that was closed while the tick was
+    /// in flight (`LocalTargetGlucoseService.targetGlucose`). At `at` the
+    /// cancel or the superseding start had not happened, so `status` and
+    /// `resolve` are handed the open row it then was. The clock still applies
+    /// to it: a row that had already expired at `at` is ended, and one that
+    /// had not started at `at` is not started.
+    static func asItStood(_ override: TargetOverride, at: Date) -> TargetOverride {
+        guard let endedAt = override.endedAt, at < endedAt else { return override }
+        return TargetOverride(
+            id: override.id,
+            policyIdentifier: override.policyIdentifier,
+            effect: override.effect,
+            startedAt: override.startedAt,
+            expiresAt: override.expiresAt,
+            settingsTargetMgDl: override.settingsTargetMgDl,
+            endedAt: nil,
+            endReason: nil
+        )
+    }
+
     /// What a tick at `at` doses with, given the open row and the settings
     /// target. The one place a `TargetGlucose` is built: the service, the
     /// Status section of the Settings automation screen and the test mock all
@@ -331,10 +357,13 @@ enum OverrideGuardrails {
     }
 }
 
-// MARK: - The policies: the five settings
+// MARK: - The policies: the seven settings
 
-/// The five settings the Settings automation screen offers, in the order it
+/// The seven settings the Settings automation screen offers, in the order it
 /// lists them. Policy only: the mechanism never sees this type.
+///
+/// Digestion is three of them, one per dosing multiplier: 1.3, 1.4 and 1.5.
+/// They differ in the multiplier and in nothing else.
 ///
 /// Adding a setting is one case here with its arms below (effect, default
 /// duration, choices) and in `MainViewTargetOverrideView.swift` (title, banner
@@ -342,10 +371,14 @@ enum OverrideGuardrails {
 /// the recorded tick or the test mock.
 ///
 /// The raw value is the policy identifier a row is stored under, so it is part
-/// of the schema.
+/// of the schema. `digestion13` is stored as `digestion`, the identifier of
+/// the one digestion setting there was before, whose multiplier was 1.3. The
+/// rows and ticks stored under it therefore read as the setting they were.
 public enum TargetOverrideKind: String, Codable, Sendable, CaseIterable {
     case mealSoon
-    case digestion
+    case digestion13 = "digestion"
+    case digestion14
+    case digestion15
     case exerciseSoon
     case exercise
     case postExercise
@@ -356,14 +389,21 @@ public enum TargetOverrideKind: String, Codable, Sendable, CaseIterable {
     /// target.
     ///
     /// Meal soon lowers the target ahead of a meal and the two exercise
-    /// settings raise it. Digestion and post exercise leave the target alone
-    /// and scale dosing. Exercise does both.
+    /// settings raise it. The three digestion settings and post exercise
+    /// leave the target alone and scale dosing. Exercise does both.
+    ///
+    /// Digestion 1.5x is at the top of
+    /// `OverrideGuardrails.dosingMultiplierRange`, which includes its ends.
     func effect(settingsTargetMgDl: Double) -> OverrideEffect {
         switch self {
         case .mealSoon:
             return OverrideEffect(targetOffsetMgDl: MealSoonPolicy.targetOffset(settingsTargetMgDl: settingsTargetMgDl), dosingMultiplier: nil)
-        case .digestion:
+        case .digestion13:
             return OverrideEffect(targetOffsetMgDl: nil, dosingMultiplier: 1.3)
+        case .digestion14:
+            return OverrideEffect(targetOffsetMgDl: nil, dosingMultiplier: 1.4)
+        case .digestion15:
+            return OverrideEffect(targetOffsetMgDl: nil, dosingMultiplier: 1.5)
         case .exerciseSoon:
             return OverrideEffect(targetOffsetMgDl: ExercisePolicy.raiseMgDl, dosingMultiplier: nil)
         case .exercise:
@@ -373,7 +413,7 @@ public enum TargetOverrideKind: String, Codable, Sendable, CaseIterable {
         }
     }
 
-    /// Whether this setting moves the target, which none of the five decides
+    /// Whether this setting moves the target, which none of the seven decides
     /// by the settings target. These are the settings the glucose chart keeps
     /// a legend entry for.
     var movesTarget: Bool {
@@ -386,7 +426,7 @@ public enum TargetOverrideKind: String, Codable, Sendable, CaseIterable {
     var defaultDuration: TimeInterval {
         switch self {
         case .mealSoon: return MealSoonPolicy.duration
-        case .digestion: return 2.hoursToSeconds()
+        case .digestion13, .digestion14, .digestion15: return 3.hoursToSeconds()
         case .exerciseSoon: return 2.hoursToSeconds()
         case .exercise: return 1.hoursToSeconds()
         case .postExercise: return 30.minutesToSeconds()
@@ -405,7 +445,7 @@ public enum TargetOverrideKind: String, Codable, Sendable, CaseIterable {
                 1.5.hoursToSeconds(),
                 2.hoursToSeconds()
             ]
-        case .digestion, .exercise:
+        case .digestion13, .digestion14, .digestion15, .exercise:
             return [
                 30.minutesToSeconds(),
                 1.hoursToSeconds(),
@@ -435,7 +475,7 @@ public enum TargetOverrideKind: String, Codable, Sendable, CaseIterable {
 
 extension TargetOverride {
     /// The setting this row's policy identifier names, or nil for a source
-    /// that is not one of the five or that this build does not know. For the
+    /// that is not one of the seven or that this build does not know. For the
     /// screens. The mechanism never reads it.
     var kind: TargetOverrideKind? {
         return TargetOverrideKind(rawValue: policyIdentifier)
@@ -443,9 +483,9 @@ extension TargetOverride {
 }
 
 extension TargetGlucoseService {
-    /// Start one of the five settings: its effect at the settings target of
+    /// Start one of the seven settings: its effect at the settings target of
     /// this moment, under its own identifier. A source that is not one of the
-    /// five calls `start(policyIdentifier:effect:at:duration:settings:)` with
+    /// seven calls `start(policyIdentifier:effect:at:duration:settings:)` with
     /// its own identifier and effect.
     func start(_ kind: TargetOverrideKind, at: Date, duration: TimeInterval, settings: CodableSettings) async throws {
         try await start(

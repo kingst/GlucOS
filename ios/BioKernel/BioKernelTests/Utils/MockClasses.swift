@@ -244,6 +244,17 @@ actor MockLoopRecordStore: LoopRecordStore {
         return open
     }
 
+    func targetOverride(openAt at: Date, closedBy now: Date) async throws -> TargetOverride? {
+        readCount += 1
+        guard !failReads else { throw LoopRecordStoreError.readFailed("injected") }
+        return overrides
+            .filter { override in
+                guard let endedAt = override.endedAt else { return false }
+                return override.startedAt <= at && endedAt > at && endedAt <= now
+            }
+            .max { ($0.startedAt, $0.id) < ($1.startedAt, $1.id) }
+    }
+
     func endTargetOverride(id: Int64, at: Date, reason: TargetOverrideEndReason) async throws {
         guard !failWrites else { throw LoopRecordStoreError.writeFailed("injected") }
         overrides = overrides.map {

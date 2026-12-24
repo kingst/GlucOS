@@ -247,7 +247,9 @@ struct GlucoseChartTargetLineTests {
     /// The names the chart and every other screen use, by policy identifier.
     @Test func titlesAreLookedUpByPolicyIdentifier() {
         #expect(OverrideAppearance.title(forPolicy: "mealSoon") == "Meal soon")
-        #expect(OverrideAppearance.title(forPolicy: "digestion") == "Digestion")
+        #expect(OverrideAppearance.title(forPolicy: "digestion") == "Digestion 1.3x")
+        #expect(OverrideAppearance.title(forPolicy: "digestion14") == "Digestion 1.4x")
+        #expect(OverrideAppearance.title(forPolicy: "digestion15") == "Digestion 1.5x")
         #expect(OverrideAppearance.title(forPolicy: "exerciseSoon") == "Exercise soon")
         #expect(OverrideAppearance.title(forPolicy: "exercise") == "Exercise")
         #expect(OverrideAppearance.title(forPolicy: "postExercise") == "Post exercise")
@@ -255,6 +257,9 @@ struct GlucoseChartTargetLineTests {
         #expect(OverrideAppearance.title(forPolicy: nil) == "Override")
 
         #expect(OverrideAppearance.bannerTitle(forPolicy: "mealSoon") == "Meal happening soon")
+        #expect(OverrideAppearance.bannerTitle(forPolicy: "digestion") == "Digesting 1.3x")
+        #expect(OverrideAppearance.bannerTitle(forPolicy: "digestion14") == "Digesting 1.4x")
+        #expect(OverrideAppearance.bannerTitle(forPolicy: "digestion15") == "Digesting 1.5x")
         #expect(OverrideAppearance.bannerTitle(forPolicy: "some-future-source") == "Override")
         for kind in TargetOverrideKind.allCases {
             #expect(OverrideAppearance.title(forPolicy: kind.policyIdentifier) == kind.title)
@@ -262,5 +267,17 @@ struct GlucoseChartTargetLineTests {
             #expect(OverrideAppearance.color(forPolicy: kind.policyIdentifier) == kind.color)
         }
         #expect(OverrideAppearance.color(forPolicy: "some-future-source") == AppColors.graphite)
+    }
+
+    /// The three digestion settings differ only in their dosing multiplier,
+    /// so their names carry it. Each name is checked against the multiplier
+    /// the setting doses with, so a name cannot say one number while the loop
+    /// doses with another.
+    @Test(arguments: [TargetOverrideKind.digestion13, .digestion14, .digestion15])
+    func aDigestionSettingIsNamedForTheMultiplierItDosesWith(kind: TargetOverrideKind) throws {
+        let dosingMultiplier = try #require(kind.effect(settingsTargetMgDl: 90).dosingMultiplier)
+        let dosingOverride = try #require(DosingOverride(dosingMultiplier: dosingMultiplier))
+        #expect(kind.title == "Digestion \(dosingOverride.multiplierText)x")
+        #expect(kind.bannerTitle == "Digesting \(dosingOverride.multiplierText)x")
     }
 }

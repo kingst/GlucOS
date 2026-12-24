@@ -56,8 +56,8 @@ struct GlucoseChartView: View {
     static let targetLegend = "Target"
 
     /// The settings that move the target, which are the ones that always have
-    /// a legend entry. Digestion and post exercise only scale dosing, so
-    /// there is nothing of theirs to draw here.
+    /// a legend entry. The digestion settings and post exercise only scale
+    /// dosing, so there is nothing of theirs to draw here.
     private static let targetKinds = TargetOverrideKind.allCases.filter { $0.movesTarget }
 
     /// The target line: the one target each tick dosed toward. A tick whose
@@ -168,9 +168,9 @@ struct GlucoseChartView: View {
     private func chart(geometry: GeometryProxy) -> some View {
         let filteredGlucose = filteredGlucosePoints
         let targets = Self.targetPoints(for: appState.filteredGlucoseChartData)
-        // The five settings' colours are always in the legend. "Override" is
-        // only there while a tick from a policy this build does not know is
-        // on the chart.
+        // The colours of the settings that move the target are always in the
+        // legend. "Override" is only there while a tick from a policy this
+        // build does not know is on the chart.
         let showsUnknownPolicy = targets.contains { $0.legend == OverrideAppearance.unknownTitle }
         let legendDomain = [Self.targetLegend] + Self.targetKinds.map { $0.title } + (showsUnknownPolicy ? [OverrideAppearance.unknownTitle] : [])
         let legendRange = [Color.gray.opacity(0.6)] + Self.targetKinds.map { $0.color } + (showsUnknownPolicy ? [OverrideAppearance.color(forPolicy: nil)] : [])
