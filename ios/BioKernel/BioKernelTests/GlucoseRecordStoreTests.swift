@@ -41,11 +41,11 @@ enum GlucoseFixtures {
     ) -> NewGlucoseSample {
         return NewGlucoseSample(
             date: at,
-            quantity: HKQuantity(unit: .milligramsPerDeciliter, doubleValue: mgDl),
+            quantity: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: mgDl),
             condition: condition,
             trend: trend,
             trendRate: trendRateMgDlPerMinute.map {
-                HKQuantity(unit: .milligramsPerDeciliterPerMinute, doubleValue: $0)
+                LoopQuantity(unit: .milligramsPerDeciliterPerMinute, doubleValue: $0)
             },
             isDisplayOnly: isDisplayOnly,
             wasUserEntered: wasUserEntered,

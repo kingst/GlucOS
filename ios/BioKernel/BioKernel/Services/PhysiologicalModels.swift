@@ -111,7 +111,7 @@ struct PhysiologicalUtilities {
         // (depends only on elapsed time since each dose), so we use a fixed anchor to keep this pure.
         let endDate = Date(timeIntervalSinceReferenceDate: 0)
         let startDate = endDate - 6.hoursToSeconds()
-        return DoseEntry(type: .basal, startDate: startDate, endDate: endDate, value: basalRate, unit: .unitsPerHour, insulinType: insulinType, isMutable: false).insulinOnBoard(at: endDate)
+        return DoseEntry(type: .basal, startDate: startDate, endDate: endDate, value: basalRate, unit: .unitsPerHour, decisionId: nil, insulinType: insulinType, isMutable: false).insulinOnBoard(at: endDate)
     }
 }
 

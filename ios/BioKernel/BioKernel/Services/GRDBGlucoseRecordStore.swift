@@ -63,11 +63,11 @@ actor GRDBGlucoseRecordStore: GlucoseRecordStore {
         func toDomain() -> NewGlucoseSample {
             return NewGlucoseSample(
                 date: Date(timeIntervalSince1970: date),
-                quantity: HKQuantity(unit: .milligramsPerDeciliter, doubleValue: glucoseMgDl),
+                quantity: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: glucoseMgDl),
                 condition: condition.flatMap { GlucoseCondition(rawValue: $0) },
                 trend: trend.flatMap { GlucoseTrend(rawValue: $0) },
                 trendRate: trendRateMgDlPerMinute.map {
-                    HKQuantity(unit: .milligramsPerDeciliterPerMinute, doubleValue: $0)
+                    LoopQuantity(unit: .milligramsPerDeciliterPerMinute, doubleValue: $0)
                 },
                 isDisplayOnly: isDisplayOnly,
                 wasUserEntered: wasUserEntered,

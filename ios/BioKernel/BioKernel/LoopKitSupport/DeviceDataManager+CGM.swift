@@ -17,7 +17,7 @@ import LoopKit
 import LoopKitUI
 
 // MARK: - CGMManagerDelegate
-class MosCgmManagerDelegate: CGMManagerDelegate {
+nonisolated class MosCgmManagerDelegate: CGMManagerDelegate {
     weak var deviceDataManager: DeviceDataManager?
 
     func cgmManager(_ manager: any LoopKit.CGMManager, hasNew events: [LoopKit.PersistedCgmEvent]) {
@@ -43,16 +43,16 @@ class MosCgmManagerDelegate: CGMManagerDelegate {
 
     }
 
-    func doesIssuedAlertExist(identifier: LoopKit.Alert.Identifier, completion: @escaping (Result<Bool, Error>) -> Void) {
-
+    func doesIssuedAlertExist(identifier: LoopKit.Alert.Identifier) async throws -> Bool {
+        return false
     }
 
-    func lookupAllUnretracted(managerIdentifier: String, completion: @escaping (Result<[LoopKit.PersistedAlert], Error>) -> Void) {
-
+    func lookupAllUnretracted(managerIdentifier: String) async throws -> [LoopKit.PersistedAlert] {
+        return []
     }
 
-    func lookupAllUnacknowledgedUnretracted(managerIdentifier: String, completion: @escaping (Result<[LoopKit.PersistedAlert], Error>) -> Void) {
-
+    func lookupAllUnacknowledgedUnretracted(managerIdentifier: String) async throws -> [LoopKit.PersistedAlert] {
+        return []
     }
 
     func recordRetractedAlert(_ alert: LoopKit.Alert, at date: Date) {
@@ -60,10 +60,12 @@ class MosCgmManagerDelegate: CGMManagerDelegate {
     }
 
     let log = DiagnosticLog(category: "MosCgmManagerDelegate")
-    func cgmManagerWantsDeletion(_ manager: CGMManager) {
+    func cgmManagerWantsDeletion(_ manager: CGMManager) async {
         log.default("CGM manager with identifier '%{public}@' wants deletion", manager.pluginIdentifier)
         let deviceDataManager = self.deviceDataManager
         dispatchQueue.async { await deviceDataManager?.updateCgmManager(to: nil) }
+        // LoopKit expects the manager to be removed by the time this returns.
+        await dispatchQueue.waitForEventsToRun()
     }
 
     func cgmManager(_ manager: CGMManager, hasNew readingResult: CGMReadingResult) {

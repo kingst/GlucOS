@@ -84,7 +84,7 @@ extension PumpManager {
     
     func enactTempBasal(unitsPerHour: Double, for duration: TimeInterval) async -> PumpManagerError? {
         return await withCheckedContinuation { continuation in
-            self.enactTempBasal(unitsPerHour: unitsPerHour, for: duration) { error in
+            self.enactTempBasal(decisionId: nil, unitsPerHour: unitsPerHour, for: duration) { error in
                 continuation.resume(returning: error)
             }
         }
@@ -92,7 +92,7 @@ extension PumpManager {
     
     func cancelTempBasal() async -> PumpManagerError? {
         return await withCheckedContinuation { continuation in
-            self.enactTempBasal(unitsPerHour: 0, for: 0) { error in
+            self.enactTempBasal(decisionId: nil, unitsPerHour: 0, for: 0) { error in
                 continuation.resume(returning: error)
             }
         }
@@ -100,7 +100,7 @@ extension PumpManager {
     
     func enactBolus(units: Double, activationType: BolusActivationType, doseProgress: DoseProgress) async -> PumpManagerError? {
         return await withCheckedContinuation { continuation in
-            self.enactBolus(units: units, activationType: activationType) { error in
+            self.enactBolus(decisionId: nil, units: units, activationType: activationType) { error in
                 if error == nil {
                     Task { @MainActor in
                         if let progress = self.createBolusProgressReporter(reportingOn: .main) {

@@ -79,6 +79,7 @@ struct BasalSegment: Equatable {
             endDate: endDate,
             value: rateInUnitsPerHour,
             unit: .unitsPerHour,
+            decisionId: nil,
             deliveredUnits: unitsDelivered,
             insulinType: insulinType,
             isMutable: false

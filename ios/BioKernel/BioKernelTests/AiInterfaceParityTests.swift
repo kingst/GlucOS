@@ -66,7 +66,6 @@ struct AiInterfaceParityTests {
     /// about the record format and the bucketing, not about the curve.
     static func readerInsulinOnBoard(doses: [ReaderDose], at now: Date, attribution: Attribution) -> Double {
         let bucket = 5.minutesToSeconds()
-        let provider = PresetInsulinModelProvider(defaultRapidActingModel: nil)
         var total = 0.0
 
         for dose in doses {
@@ -79,7 +78,7 @@ struct AiInterfaceParityTests {
             guard pulses > 0 else { continue }
 
             let duration = max(0, dose.endTime.timeIntervalSince(dose.startTime))
-            let model = provider.model(for: dose.insulinType.insulinType)
+            let model = dose.insulinType.insulinType.presetInsulinModel
 
             // "assume that insulin delivery is constant" — pulses spread evenly
             // across the dose, the first at its start.

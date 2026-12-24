@@ -81,7 +81,7 @@ extension StateColorPalette {
 
 extension ChartColorPalette {
     static var primary: ChartColorPalette {
-        return ChartColorPalette(axisLine: .axisLineColor, axisLabel: .axisLabelColor, grid: .gridColor, glucoseTint: .glucoseTintColor, insulinTint: .insulinTintColor, carbTint: .carbs)
+        return ChartColorPalette(axisLine: .axisLineColor, axisLabel: .axisLabelColor, grid: .gridColor, presetTint: .systemIndigo, glucoseTint: .glucoseTintColor, insulinTint: .insulinTintColor, carbTint: .carbs)
     }
 }
 

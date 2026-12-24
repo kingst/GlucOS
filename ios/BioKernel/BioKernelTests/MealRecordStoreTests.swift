@@ -637,6 +637,7 @@ struct MealRecordStoreTests {
             endDate: at + 60,
             value: units,
             unit: .units,
+            decisionId: nil,
             deliveredUnits: units,
             // Required: `deduplicatedDoses` drops a dose with no sync id, so a
             // bolus without one would pass these tests by disappearing.

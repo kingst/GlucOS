@@ -31,7 +31,7 @@ extension PumpMetadata {
 }
 
 // MARK: - PumpManagerDelegate
-class MosPumpManagerDelegate: PumpManagerDelegate {
+nonisolated class MosPumpManagerDelegate: PumpManagerDelegate {
     let insulinStorage: InsulinStorage
     let alertStorage: AlertStorage
     let observableState: AppObservableState
@@ -90,6 +90,7 @@ class MosPumpManagerDelegate: PumpManagerDelegate {
     }
 
     var automaticDosingEnabled: Bool = false
+    var automatedTreatmentState: AutomatedTreatmentState? { return nil }
 
     let dispatchQueue = InOrderTaskQueue.dispatchQueue
     let log = DiagnosticLog(category: "MosPumpManagerDelegate")
@@ -123,25 +124,19 @@ class MosPumpManagerDelegate: PumpManagerDelegate {
         }
     }
 
-    func doesIssuedAlertExist(identifier: LoopKit.Alert.Identifier, completion: @escaping (Result<Bool, Error>) -> Void) {
-        dispatchQueue.async {
-            let alertExists = await self.alertStorage.doesIssuedAlertExist(identifier: identifier)
-            completion(alertExists)
-        }
+    func doesIssuedAlertExist(identifier: LoopKit.Alert.Identifier) async throws -> Bool {
+        await dispatchQueue.waitForEventsToRun()
+        return try await alertStorage.doesIssuedAlertExist(identifier: identifier).get()
     }
 
-    func lookupAllUnretracted(managerIdentifier: String, completion: @escaping (Result<[LoopKit.PersistedAlert], Error>) -> Void) {
-        dispatchQueue.async {
-            let unretractedAlerts = await self.alertStorage.lookupAllUnretracted(managerIdentifier: managerIdentifier)
-            completion(unretractedAlerts)
-        }
+    func lookupAllUnretracted(managerIdentifier: String) async throws -> [LoopKit.PersistedAlert] {
+        await dispatchQueue.waitForEventsToRun()
+        return try await alertStorage.lookupAllUnretracted(managerIdentifier: managerIdentifier).get()
     }
 
-    func lookupAllUnacknowledgedUnretracted(managerIdentifier: String, completion: @escaping (Result<[LoopKit.PersistedAlert], Error>) -> Void) {
-        dispatchQueue.async {
-            let unacknowledgedUnretractedAlerts = await self.alertStorage.lookupAllUnacknowledgedUnretracted(managerIdentifier: managerIdentifier)
-            completion(unacknowledgedUnretractedAlerts)
-        }
+    func lookupAllUnacknowledgedUnretracted(managerIdentifier: String) async throws -> [LoopKit.PersistedAlert] {
+        await dispatchQueue.waitForEventsToRun()
+        return try await alertStorage.lookupAllUnacknowledgedUnretracted(managerIdentifier: managerIdentifier).get()
     }
 
     func recordRetractedAlert(_ alert: LoopKit.Alert, at date: Date) {
@@ -184,10 +179,12 @@ class MosPumpManagerDelegate: PumpManagerDelegate {
         // PumpManagers should report a continuous dosing history, across pump changes
     }
 
-    func pumpManagerWillDeactivate(_ pumpManager: PumpManager) {
-        log.default("Pump manager with identifier '%{public}@' will deactivate", pumpManager.pluginIdentifier)
+    func pumpManagerWantsDeletion(_ pumpManager: PumpManager) async {
+        log.default("Pump manager with identifier '%{public}@' wants deletion", pumpManager.pluginIdentifier)
         let deviceDataManager = self.deviceDataManager
         dispatchQueue.async { await deviceDataManager?.updatePumpManager(to: nil) }
+        // LoopKit expects the manager to be removed by the time this returns.
+        await dispatchQueue.waitForEventsToRun()
     }
 
     func pumpManager(_ pumpManager: PumpManager, didUpdatePumpRecordsBasalProfileStartEvents pumpRecordsBasalProfileStartEvents: Bool) {

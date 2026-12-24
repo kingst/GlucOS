@@ -18,16 +18,16 @@ let g6ManagerIdentifier: String = "DexG6Transmitter"
 let g6LocalizedTitle = "Dexcom G6"
 
 let staticCGMManagersByIdentifier: [String: CGMManager.Type] = [
-    MockCGMManager.pluginIdentifier: MockCGMManager.self,
+    MockCGMManager.managerIdentifier: MockCGMManager.self,
     g7ManagerIdentifier: G7CGMManager.self,
     g6ManagerIdentifier: G6CGMManager.self
 ]
 
 var availableStaticCGMManagers: [CGMManagerDescriptor] {
     return [
-            CGMManagerDescriptor(identifier: MockCGMManager.pluginIdentifier, localizedTitle: MockCGMManager.localizedTitle),
-            CGMManagerDescriptor(identifier: g7ManagerIdentifier, localizedTitle: g7LocalizedTitle),
-            CGMManagerDescriptor(identifier: g6ManagerIdentifier, localizedTitle: g6LocalizedTitle)
+            CGMManagerDescriptor(identifier: MockCGMManager.managerIdentifier, localizedTitle: MockCGMManager.localizedTitle, manufacturer: nil, image: nil),
+            CGMManagerDescriptor(identifier: g7ManagerIdentifier, localizedTitle: g7LocalizedTitle, manufacturer: nil, image: nil),
+            CGMManagerDescriptor(identifier: g6ManagerIdentifier, localizedTitle: g6LocalizedTitle, manufacturer: nil, image: nil)
         ]
 }
 

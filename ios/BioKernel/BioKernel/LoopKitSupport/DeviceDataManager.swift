@@ -70,18 +70,24 @@ public protocol DeviceDataManager: AnyObject {
 
 /// "Omni". OmnipodKit registers one manager covering every pod type, so there is a single entry in
 /// the picker; which pod you have is settled during pairing rather than by choosing here.
-let omnipodManagerIdentifier: String = OmniPumpManager.pluginIdentifier
+/// LoopKit now exposes `pluginIdentifier` per instance only, so the value OmnipodKit uses is
+/// spelled out here (Trio's DeviceCatalog does the same).
+let omnipodManagerIdentifier: String = "Omni"
 let omnipodLocalizedTitle = "All Omnipod Types"
 let staticPumpManagersByIdentifier: [String: PumpManagerUI.Type] = [
-    MockPumpManager.pluginIdentifier : MockPumpManager.self,
+    MockPumpManager.managerIdentifier : MockPumpManager.self,
     omnipodManagerIdentifier: OmniPumpManager.self
 ]
 
 var availableStaticPumpManagers: [PumpManagerDescriptor] {
-    return [PumpManagerDescriptor(identifier: MockPumpManager.pluginIdentifier,
-                                  localizedTitle: MockPumpManager.localizedTitle),
+    return [PumpManagerDescriptor(identifier: MockPumpManager.managerIdentifier,
+                                  localizedTitle: MockPumpManager.localizedTitle,
+                                  manufacturer: nil,
+                                  image: nil),
             PumpManagerDescriptor(identifier: omnipodManagerIdentifier,
-                                  localizedTitle: omnipodLocalizedTitle)]
+                                  localizedTitle: omnipodLocalizedTitle,
+                                  manufacturer: nil,
+                                  image: nil)]
 }
 
 @MainActor

@@ -70,6 +70,7 @@ struct InferredBasalSegment: Equatable {
             endDate: endDate,
             value: rateInUnitsPerHour,
             unit: .unitsPerHour,
+            decisionId: nil,
             deliveredUnits: unitsDelivered,
             insulinType: insulinType,
             isMutable: false
@@ -326,6 +327,7 @@ enum InsulinRecordTimeline {
             endDate: end,
             value: dose.unitsPerHour,
             unit: .unitsPerHour,
+            decisionId: nil,
             deliveredUnits: reportedUnits * newDuration / originalDuration,
             syncIdentifier: dose.syncIdentifier,
             insulinType: dose.insulinType,
