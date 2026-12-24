@@ -2,8 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>ComplicationKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)com.getgrowthmetrics.BioKernel.watchkitapp.complication</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Bluetooth is used to read your continuous glucose monitor directly from the watch.</string>
 	<key>UIBackgroundModes</key>
-	<array/>
+	<array>
+		<string>bluetooth-central</string>
+	</array>
 	<key>WKBackgroundModes</key>
 	<array>
 		<string>workout-processing</string>

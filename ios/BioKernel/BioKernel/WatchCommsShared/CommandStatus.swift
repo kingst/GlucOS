@@ -39,6 +39,8 @@ struct CommandStatus {
     var command: Command
     var phrase: Phrase
     var bioKernelState: BioKernelState?
+    /// Set only on a received application context.
+    var sensorShare: WatchSensorShare?
     var errorMessage: String?
 
     init(command: Command, phrase: Phrase) {

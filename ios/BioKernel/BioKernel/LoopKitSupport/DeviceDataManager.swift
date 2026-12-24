@@ -111,7 +111,13 @@ class LocalDeviceDataManager: DeviceDataManager {
     private let insulinStorage: InsulinStorage
     private let settingsStorage: SettingsStorage
     private let alertStorage: AlertStorage
+    private let watchComms: WatchComms
     private let closedLoopServiceProvider: @MainActor () -> ClosedLoopService
+
+    /// What the watch was last told about reading the sensor itself, so it is
+    /// told again only when that changes: the switch, a new sensor, a pairing
+    /// code. nil until the first check after launch, which always sends.
+    private var lastWatchSensorShare: WatchSensorShare?
 
     /// The last error recorded by a device manager
     /// Should be accessed only on the main queue
@@ -125,6 +131,7 @@ class LocalDeviceDataManager: DeviceDataManager {
         insulinStorage: InsulinStorage,
         settingsStorage: SettingsStorage,
         alertStorage: AlertStorage,
+        watchComms: WatchComms,
         observableState: AppObservableState,
         closedLoopService: @MainActor @escaping () -> ClosedLoopService
     ) {
@@ -133,6 +140,7 @@ class LocalDeviceDataManager: DeviceDataManager {
         self.insulinStorage = insulinStorage
         self.settingsStorage = settingsStorage
         self.alertStorage = alertStorage
+        self.watchComms = watchComms
         self.observableState = observableState
         self.closedLoopServiceProvider = closedLoopService
         let cgmDelegate = MosCgmManagerDelegate()
@@ -172,6 +180,19 @@ class LocalDeviceDataManager: DeviceDataManager {
     
     func updateRawCgmManager(to rawValue: [String: Any]?) {
         self.rawCGMManager = rawValue
+        notifyWatchIfSensorShareChanged()
+    }
+
+    /// The application context otherwise goes out only after glucose and
+    /// insulin writes. The watch also has to hear when the user flips "Read
+    /// on Apple Watch", saves a pairing code or starts a new sensor, and all
+    /// three arrive here as a CGM manager state change.
+    private func notifyWatchIfSensorShareChanged() {
+        let share = WatchSensorShare.current(for: cgmManager)
+        guard share != lastWatchSensorShare else { return }
+        lastWatchSensorShare = share
+        let watchComms = self.watchComms
+        Task { await watchComms.updateAppContext() }
     }
     
     func updateCgm(hasValidSensorSession: Bool) {
@@ -218,7 +239,8 @@ class LocalDeviceDataManager: DeviceDataManager {
             dispatchPrecondition(condition: .onQueue(.main))
             setupCGM()
             rawCGMManager = cgmManager?.rawValue
-            
+            notifyWatchIfSensorShareChanged()
+
             let pumpMustProvideBLEHeartbeat = pumpManagerMustProvideBLEHeartbeat
             
             DispatchQueue.main.async {

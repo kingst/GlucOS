@@ -133,6 +133,17 @@
 		3BC5A0E10000000000000005 /* CheckCgmConnectionIntentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BC5A0E10000000000000004 /* CheckCgmConnectionIntentTests.swift */; };
 		3BCL5T01000000000000A001 /* ClosedLoopTestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BCL5T01000000000000A002 /* ClosedLoopTestSupport.swift */; };
 		3BD3FFA92F9C311B0056F151 /* HealthKitSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BD3FFA82F9C311B0056F151 /* HealthKitSettingsView.swift */; };
+		3BD67A010000000000000002 /* WatchGlucoseDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BD67A010000000000000001 /* WatchGlucoseDisplay.swift */; };
+		3BD67A010000000000000003 /* WatchGlucoseDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BD67A010000000000000001 /* WatchGlucoseDisplay.swift */; };
+		3BD67A010000000000000004 /* WatchGlucoseDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BD67A010000000000000001 /* WatchGlucoseDisplay.swift */; };
+		3BD67A010000000000000006 /* WatchGlucoseDisplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BD67A010000000000000005 /* WatchGlucoseDisplayTests.swift */; };
+		3BD67A010000000000000011 /* LoopKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3B709AAA2AF49366004E5885 /* LoopKit.framework */; };
+		3BD67A010000000000000012 /* G7SensorKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3C62EF642B218313001A4EF3 /* G7SensorKit.framework */; };
+		3BD67A010000000000000013 /* LoopKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 3B709AAA2AF49366004E5885 /* LoopKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		3BD67A010000000000000014 /* G7SensorKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 3C62EF642B218313001A4EF3 /* G7SensorKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		3BD67A010000000000000022 /* WatchComplicationSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BD67A010000000000000021 /* WatchComplicationSnapshot.swift */; };
+		3BD67A010000000000000023 /* WatchComplicationSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BD67A010000000000000021 /* WatchComplicationSnapshot.swift */; };
+		3BD67A010000000000000024 /* WatchComplicationSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BD67A010000000000000021 /* WatchComplicationSnapshot.swift */; };
 		3BD7937D2AF55B8200E5FDC9 /* PersistedProperty.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BD7937C2AF55B8200E5FDC9 /* PersistedProperty.swift */; };
 		3BD7937F2AF55DCC00E5FDC9 /* DeviceDataManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BD7937E2AF55DCC00E5FDC9 /* DeviceDataManager.swift */; };
 		3BD793812AF55F5800E5FDC9 /* DiagnosticLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BD793802AF55F5800E5FDC9 /* DiagnosticLog.swift */; };
@@ -268,6 +279,18 @@
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		3BD67A010000000000000015 /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				3BD67A010000000000000013 /* LoopKit.framework in Embed Frameworks */,
+				3BD67A010000000000000014 /* G7SensorKit.framework in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		3BE6DDDC2D08706E0032DD7F /* Embed Watch Content */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -389,6 +412,9 @@
 		3BC5A0E10000000000000004 /* CheckCgmConnectionIntentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckCgmConnectionIntentTests.swift; sourceTree = "<group>"; };
 		3BCL5T01000000000000A002 /* ClosedLoopTestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClosedLoopTestSupport.swift; sourceTree = "<group>"; };
 		3BD3FFA82F9C311B0056F151 /* HealthKitSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitSettingsView.swift; sourceTree = "<group>"; };
+		3BD67A010000000000000001 /* WatchGlucoseDisplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchGlucoseDisplay.swift; sourceTree = "<group>"; };
+		3BD67A010000000000000005 /* WatchGlucoseDisplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchGlucoseDisplayTests.swift; sourceTree = "<group>"; };
+		3BD67A010000000000000021 /* WatchComplicationSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchComplicationSnapshot.swift; sourceTree = "<group>"; };
 		3BD7937C2AF55B8200E5FDC9 /* PersistedProperty.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PersistedProperty.swift; sourceTree = "<group>"; };
 		3BD7937E2AF55DCC00E5FDC9 /* DeviceDataManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceDataManager.swift; sourceTree = "<group>"; };
 		3BD793802AF55F5800E5FDC9 /* DiagnosticLog.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DiagnosticLog.swift; sourceTree = "<group>"; };
@@ -509,6 +535,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				3BD67A010000000000000011 /* LoopKit.framework in Frameworks */,
+				3BD67A010000000000000012 /* G7SensorKit.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -648,6 +676,8 @@
 				3B96F28C2D08CD6B00ABBA16 /* SessionCommands.swift */,
 				3B96F28D2D08CD6B00ABBA16 /* SessionDelegator.swift */,
 				3B96F2672D08C86700ABBA16 /* WatchComms.swift */,
+				3BD67A010000000000000021 /* WatchComplicationSnapshot.swift */,
+				3BD67A010000000000000001 /* WatchGlucoseDisplay.swift */,
 			);
 			path = WatchCommsShared;
 			sourceTree = "<group>";
@@ -833,6 +863,7 @@
 				3BAE5001000000000000000F /* OverrideGuardrailsTests.swift */,
 				3BAE50010000000000000011 /* GlucoseChartTargetLineTests.swift */,
 				3BAE50010000000000000009 /* TargetGlucoseServiceTests.swift */,
+				3BD67A010000000000000005 /* WatchGlucoseDisplayTests.swift */,
 				3CAAFC8A2B0D719E00597055 /* Utils */,
 			);
 			path = BioKernelTests;
@@ -894,6 +925,7 @@
 				3BE6DDCA2D08706D0032DD7F /* Sources */,
 				3BE6DDCB2D08706D0032DD7F /* Frameworks */,
 				3BE6DDCC2D08706D0032DD7F /* Resources */,
+				3BD67A010000000000000015 /* Embed Frameworks */,
 				3B96F2642D08A2A900ABBA16 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
@@ -1083,6 +1115,8 @@
 				3BA1F0010000000000000C02 /* MealAnnouncementStorage.swift in Sources */,
 				3C7553D42AFD8BAE00FAD880 /* DeviceDataManager+Pump.swift in Sources */,
 				3B96F2682D08C86D00ABBA16 /* WatchComms.swift in Sources */,
+				3BD67A010000000000000002 /* WatchGlucoseDisplay.swift in Sources */,
+				3BD67A010000000000000022 /* WatchComplicationSnapshot.swift in Sources */,
 				3B96F29A2D08CD6B00ABBA16 /* CommandStatus.swift in Sources */,
 				3B96F29B2D08CD6B00ABBA16 /* SessionDelegator.swift in Sources */,
 				3B8906552E50EA9500F32799 /* DiagnosticChartScrollView.swift in Sources */,
@@ -1143,6 +1177,8 @@
 				3B96F2A32D08CD6B00ABBA16 /* SessionDelegator.swift in Sources */,
 				3B96F2A72D08CD6B00ABBA16 /* SessionCommands.swift in Sources */,
 				3B96F2882D08CB6800ABBA16 /* WatchComms.swift in Sources */,
+				3BD67A010000000000000003 /* WatchGlucoseDisplay.swift in Sources */,
+				3BD67A010000000000000023 /* WatchComplicationSnapshot.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1151,6 +1187,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				3B96F27F2D08CB6800ABBA16 /* WatchComms.swift in Sources */,
+				3BD67A010000000000000004 /* WatchGlucoseDisplay.swift in Sources */,
+				3BD67A010000000000000024 /* WatchComplicationSnapshot.swift in Sources */,
 				3B96F2922D08CD6B00ABBA16 /* CommandStatus.swift in Sources */,
 				3B96F2932D08CD6B00ABBA16 /* SessionDelegator.swift in Sources */,
 				3B96F2972D08CD6B00ABBA16 /* SessionCommands.swift in Sources */,
@@ -1166,6 +1204,7 @@
 			files = (
 				3BA1F0010000000000002016 /* MealRecordStoreTests.swift in Sources */,
 				3BA1F0010000000000002014 /* MealDosingTests.swift in Sources */,
+				3BD67A010000000000000006 /* WatchGlucoseDisplayTests.swift in Sources */,
 				3BDB570100000000000000B4 /* InsulinRecordTimelineTests.swift in Sources */,
 				3BDB570100000000000000B2 /* InsulinRecordStoreTests.swift in Sources */,
 				3BDB570100000000000000C6 /* GlucoseRecordStoreTests.swift in Sources */,
@@ -1443,6 +1482,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_ENTITLEMENTS = LauncherWidgetExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -1472,6 +1512,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_ENTITLEMENTS = LauncherWidgetExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;

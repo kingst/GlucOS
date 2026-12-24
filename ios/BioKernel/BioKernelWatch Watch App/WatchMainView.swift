@@ -9,6 +9,7 @@ import SwiftUI
 
 struct WatchMainView: View {
     @EnvironmentObject private var workoutManager: WorkoutManager
+    @EnvironmentObject private var stateViewModel: StateViewModel
     @State private var showingWorkout = false
     @State private var normalModeSelection = 0
     @State private var workoutModeSelection = 0
@@ -31,6 +32,12 @@ struct WatchMainView: View {
                     }
                 })
                 .tag(1)
+                // Only while the watch reads the sensor itself, so the app is
+                // unchanged for anyone who has not turned that on.
+                if stateViewModel.sensorStatus.isReadingDirectly {
+                    SensorPageView()
+                        .tag(2)
+                }
             }
         } else {
             TabView(selection: $workoutModeSelection) {
