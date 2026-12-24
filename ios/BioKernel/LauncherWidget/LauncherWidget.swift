@@ -56,7 +56,6 @@ struct LauncherWidgetEntryView : View {
     }
 }
 
-@main
 struct LauncherWidget: Widget {
     let kind: String = "LauncherWidget"
 

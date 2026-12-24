@@ -26,8 +26,17 @@ public protocol SessionUpdateDelegate: AnyObject {
     func contextDidUpdate(_ context: BioKernelState)
 }
 
+/// Hears what the phone says about the watch reading the CGM itself. Apart
+/// from `SessionUpdateDelegate` because that one's state is persisted to disk
+/// and this one carries the sensor's pairing code.
+@MainActor
+protocol SensorShareUpdateDelegate: AnyObject {
+    func sensorShareDidUpdate(_ share: WatchSensorShare)
+}
+
 class SessionDelegator: NSObject, WCSessionDelegate {
     weak var delegate: SessionUpdateDelegate?
+    weak var sensorShareDelegate: SensorShareUpdateDelegate?
     
     // Monitor WCSession activation state changes.
     //
@@ -50,9 +59,33 @@ class SessionDelegator: NSObject, WCSessionDelegate {
         } catch {
             assertionFailure("Error parsing app context: \(error)")
         }
+        // Parsed on its own, so a context the state parser rejects still
+        // tells the watch whether to keep reading the sensor.
+        commandStatus.sensorShare = WatchSensorShare(applicationContext)
         postNotificationOnMainQueueAsync(name: .dataDidFlow, object: commandStatus)
     }
     
+    // Did receive a file. The only one either side sends is the watch's
+    // sensor log, to the phone.
+    //
+    func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        #if os(iOS)
+        WatchSensorLogTransfer.receive(fileAt: file.fileURL, metadata: file.metadata)
+        #endif
+    }
+
+    // Did finish a file transfer. The watch sends a snapshot copy of its log,
+    // which has done its job either way.
+    //
+    func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
+        if let error {
+            print("WC: file transfer failed: \(error)")
+        }
+        if fileTransfer.file.metadata?[WatchSensorLogTransfer.metadataKey] as? Bool == true {
+            try? FileManager.default.removeItem(at: fileTransfer.file.fileURL)
+        }
+    }
+
     // WCSessionDelegate methods for iOS only.
     //
     #if os(iOS)
@@ -80,6 +113,9 @@ class SessionDelegator: NSObject, WCSessionDelegate {
             }
             
             print("WC: Checking context")
+            if let sensorShare = object?.sensorShare, name == .dataDidFlow {
+                self?.sensorShareDelegate?.sensorShareDidUpdate(sensorShare)
+            }
             if let bioKernelState = object?.bioKernelState, name == .dataDidFlow {
                 print("WC: sending context")
                 self?.delegate?.contextDidUpdate(bioKernelState)

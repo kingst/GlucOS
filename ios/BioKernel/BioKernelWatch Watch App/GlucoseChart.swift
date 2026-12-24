@@ -18,8 +18,8 @@ struct GlucoseChart: View {
         return (start, end)
     }
 
-    private var maxY: Int {
-        let maxReading = stateViewModel.appState?.glucoseReadings.map({ $0.glucoseReadingInMgDl }).max() ?? 200.0
+    private func maxY(_ readings: [StateGlucoseReadings]) -> Int {
+        let maxReading = readings.map({ $0.glucoseReadingInMgDl }).max() ?? 200.0
         if maxReading > 300 {
             return 400
         } else if maxReading > 200 {
@@ -29,7 +29,7 @@ struct GlucoseChart: View {
         }
     }
 
-    private func chart(geometry: GeometryProxy, state: BioKernelState) -> some View {
+    private func chart(geometry: GeometryProxy, readings: [StateGlucoseReadings]) -> some View {
         Chart {
             RectangleMark(
                 xStart: .value("Time", timeWindow.start),
@@ -40,7 +40,7 @@ struct GlucoseChart: View {
             .foregroundStyle(.green)
             .opacity(0.25)
 
-            ForEach(state.glucoseReadings, id: \.at) { reading in
+            ForEach(readings, id: \.at) { reading in
                 PointMark(
                     x: .value("Time", reading.at),
                     y: .value("Glucose", reading.glucoseReadingInMgDl)
@@ -51,7 +51,7 @@ struct GlucoseChart: View {
         }
         // avoid divide by 0
         .frame(width: geometry.size.width * CGFloat(24 / (selectedHours == 0 ? 4 : selectedHours)))
-        .chartYScale(domain: 0...maxY)
+        .chartYScale(domain: 0...maxY(readings))
         .chartXScale(domain: timeWindow.start...timeWindow.end)
         .chartXVisibleDomain(length: Double(selectedHours).hoursToSeconds())
         .chartXAxis {
@@ -64,12 +64,14 @@ struct GlucoseChart: View {
     }
 
     var body: some View {
-        if let state = stateViewModel.appState {
+        // The watch's own readings, plus the phone's where the watch has none.
+        let readings = stateViewModel.chartReadings()
+        if !readings.isEmpty {
             GeometryReader { geometry in
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack {
-                            chart(geometry: geometry, state: state)
+                            chart(geometry: geometry, readings: readings)
                             Color.clear.frame(width: 1, height: 1).id("rightmost")
                         }
                     }

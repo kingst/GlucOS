@@ -86,7 +86,7 @@ struct PredictionValueView: View {
 #Preview {
     let workoutManager = WorkoutManager()
     let alertManager = GlucoseAlertManager(workoutManager: workoutManager)
-    let viewModel = StateViewModel(alertManager: alertManager)
+    let viewModel = StateViewModel(alertManager: alertManager, complication: nil)
     MetricsGridView()
         .environmentObject(workoutManager)
         .environmentObject(viewModel)

@@ -98,6 +98,10 @@ public protocol GlucoseAlertStorage {
     /// constant here would mean the algorithm learning from lows the user never
     /// saw, or ignoring ones they did.
     func lowAlertLevelMgDl() -> Double
+    /// The settings as they stand, for the watch: when the phone is away it
+    /// alerts on its own readings with the same levels and repeat intervals
+    /// (dev/backlog/direct-g7-watch.md section 4.4).
+    func settings() -> GlucoseAlertSettings
 }
 
 @MainActor
@@ -139,6 +143,10 @@ class PredictiveGlucoseAlertStorage: GlucoseAlertStorage {
 
     func lowAlertLevelMgDl() -> Double {
         return glucoseAlertSettings.lowLevelMgDl
+    }
+
+    func settings() -> GlucoseAlertSettings {
+        return glucoseAlertSettings
     }
     
     func clearCurrentNotification() {

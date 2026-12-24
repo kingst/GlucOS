@@ -92,6 +92,7 @@ final class AppComposition {
         let alertsBox = LateBound<GlucoseAlertStorage>()
         let backgroundBox = LateBound<BackgroundService>()
         let closedLoopBox = LateBound<ClosedLoopService>()
+        let deviceDataManagerBox = LateBound<DeviceDataManager>()
 
         // Tier 0 — leaves
         let storedObjectFactory: StoredObject.Type = StoredJsonObject.self
@@ -212,7 +213,10 @@ final class AppComposition {
             glucoseStorage: glucoseStorage,
             insulinStorage: insulinStorage,
             physiologicalModels: physiologicalModels,
-            glucoseAlertsService: { alertsBox.resolve() }
+            glucoseAlertsService: { alertsBox.resolve() },
+            // The CGM manager lives in the device data manager, which is built
+            // after this and itself tells the watch when the share changes.
+            sensorShare: { WatchSensorShare.current(for: deviceDataManagerBox.resolve().cgmManager) }
         )
         watchCommsBox.set(watchComms)
 
@@ -240,9 +244,11 @@ final class AppComposition {
             insulinStorage: insulinStorage,
             settingsStorage: settingsStorage,
             alertStorage: alertStorage,
+            watchComms: watchComms,
             observableState: observableState,
             closedLoopService: { closedLoopBox.resolve() }
         )
+        deviceDataManagerBox.set(deviceDataManager)
 
         // Tier 5 — background service (depends on device data manager); fills
         // in the box for glucose storage's CGM-refresh notifications.

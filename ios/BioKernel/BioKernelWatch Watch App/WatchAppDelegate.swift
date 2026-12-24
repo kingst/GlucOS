@@ -27,6 +27,29 @@ class WatchAppDelegate: NSObject, WKApplicationDelegate {
     // An array to keep the background tasks.
     //
     private var wcBackgroundTasks = [WKWatchConnectivityRefreshBackgroundTask]()
+
+    /// The watch's own session with the sensor, set by the app at launch.
+    /// Wakes that are not the sensor's own are passed on to it.
+    @MainActor var cgmHost: WatchCGMHost?
+
+    // The sensor wakes the app through Bluetooth. Each wake is held long
+    // enough for the kit to lodge its next connect, which it only does once
+    // the sensor has finished advertising for its other displays
+    // (dev/backlog/direct-g7-watch.md section 3.3).
+    private static let bluetoothHold: TimeInterval = 25
+    /// A held task older than this belongs to an earlier wake.
+    private static let wakeLength: TimeInterval = 60
+    /// The acquisition backstop asks the kit to check its connect, which the
+    /// kit does on its own queue. This is how long it gets.
+    private static let backstopHold: TimeInterval = 2
+    /// One task is held per wake. WatchKit delivers one for every Bluetooth
+    /// message, dozens a second while the sensor pairs; the rest are
+    /// completed on arrival.
+    private var heldBluetoothTask: WKRefreshBackgroundTask?
+    private var heldSince: Date?
+    /// Kept, not just their identities: WatchKit can hand a task over again,
+    /// and completing one twice crashes.
+    private var completedTasks: [WKRefreshBackgroundTask] = []
     
     override init() {
         super.init()
@@ -92,15 +115,75 @@ class WatchAppDelegate: NSObject, WKApplicationDelegate {
     //
     
     func handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>) {
+        // Not always on main: a Bluetooth task can arrive on CoreBluetooth's
+        // queue, and everything below is main-only.
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.handle(backgroundTasks) }
+            return
+        }
         for task in backgroundTasks {
             if let wcTask = task as? WKWatchConnectivityRefreshBackgroundTask {
                 wcBackgroundTasks.append(wcTask)
                 print("WC: \(#function):\(wcTask.description) was appended!")
+            } else if task is WKApplicationRefreshBackgroundTask {
+                handleAcquisitionBackstop(task)
+            } else if task is WKBluetoothAlertRefreshBackgroundTask {
+                holdBluetoothWake(task)
             } else {
-                task.setTaskCompletedWithSnapshot(false)
+                complete(task)
                 print("WC: \(#function):\(task.description) was completed!")
             }
         }
         completeBackgroundTasks()
+    }
+
+    // MARK: - The watch's own sensor session
+
+    /// The background refresh `WatchCGMHost` schedules a minute after each
+    /// reading: if watchOS froze the app before the next connect went in, it
+    /// goes in now.
+    private func handleAcquisitionBackstop(_ task: WKRefreshBackgroundTask) {
+        task.expirationHandler = { [weak self, weak task] in
+            let expire = { if let task { self?.complete(task) } }
+            if Thread.isMainThread { expire() } else { DispatchQueue.main.sync(execute: expire) }
+        }
+        MainActor.assumeIsolated { cgmHost?.recheckAcquisition() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.backstopHold) { self.complete(task) }
+    }
+
+    /// The sensor's own wake. Its link callbacks drive the kit; all this does
+    /// is keep the process alive while they run.
+    private func holdBluetoothWake(_ task: WKRefreshBackgroundTask) {
+        if task === heldBluetoothTask { return }
+        if heldBluetoothTask != nil, let heldSince, Date().timeIntervalSince(heldSince) < Self.wakeLength {
+            complete(task)
+            return
+        }
+        heldBluetoothTask = task
+        heldSince = Date()
+        // The system may grant less than the hold. The task ends then, not
+        // later.
+        task.expirationHandler = { [weak self, weak task] in
+            let expire = { if let task { self?.release(task) } }
+            if Thread.isMainThread { expire() } else { DispatchQueue.main.sync(execute: expire) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.bluetoothHold) { self.release(task) }
+    }
+
+    /// Ends a held wake, by the hold or by the system's expiry, whichever
+    /// comes first.
+    private func release(_ task: WKRefreshBackgroundTask) {
+        if heldBluetoothTask === task {
+            heldBluetoothTask = nil
+            heldSince = nil
+        }
+        complete(task)
+    }
+
+    private func complete(_ task: WKRefreshBackgroundTask) {
+        guard !completedTasks.contains(where: { $0 === task }) else { return }
+        completedTasks.append(task)
+        if completedTasks.count > 128 { completedTasks.removeFirst(32) }
+        task.setTaskCompletedWithSnapshot(false)
     }
 }

@@ -14,6 +14,7 @@ struct DataExportView: View {
     @State private var glucoseStoreSnapshot: URL?
     @State private var mealStoreSnapshot: URL?
     @State private var loopStoreSnapshot: URL?
+    @State private var watchSensorLogs: [URL] = []
 
     var body: some View {
         Form {
@@ -160,6 +161,27 @@ struct DataExportView: View {
                     Text("Every loop tick GlucOS ran in the last \(Int(LoopRecordStorePolicy.retention / 1.daysToSeconds())) days, and the machine-learning insulin ledger beside it.")
                 }
             }
+
+            // The watch's own session with the sensor runs from background
+            // wakes nobody is looking at, so its log is the only account of a
+            // stall. It gets here when "Send log to iPhone" is tapped on the
+            // watch's sensor page (dev/backlog/direct-g7-watch.md, Phase 3).
+            if !watchSensorLogs.isEmpty {
+                Section {
+                    ShareLink(items: watchSensorLogs) {
+                        Label("Share watch sensor logs", systemImage: "square.and.arrow.up")
+                    }
+                    ForEach(watchSensorLogs, id: \.self) { url in
+                        LabeledContent(url.lastPathComponent, value: fileSize(of: url))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Watch sensor log")
+                } footer: {
+                    Text("The last \(WatchSensorLogTransfer.keptFiles) logs sent from the watch. Each covers about a day of the watch reading the sensor itself.")
+                }
+            }
         }
         .modifier(NavigationModifier())
         .navigationTitle("Data export")
@@ -180,6 +202,7 @@ struct DataExportView: View {
     private func reloadPublishedFiles() {
         publishedFiles = AiInterfaceContainer.publishedFileURLs()
         aiApps = AiInterfaceContainer.aiFilesForExport()
+        watchSensorLogs = WatchSensorLogTransfer.receivedFiles()
     }
 
     /// nil when there is no store, or when it could not produce a copy — the

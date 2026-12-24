@@ -15,6 +15,9 @@ struct MetricsView: View {
     
     var body: some View {
         TimelineView(MetricsTimelineSchedule(from: workoutManager.builder?.startDate ?? Date())) { context in
+            // The watch's own reading when it has the fresher one, as on the
+            // glucose page: a workout is when the phone is most often away.
+            let shown = stateViewModel.shownReading(now: context.date)
             VStack(spacing: 4) {
                 // Header
                 Text("Glucose")
@@ -24,15 +27,15 @@ struct MetricsView: View {
                 
                 // Glucose reading with trend and age
                 HStack(spacing: 8) {
-                    Text(stateViewModel.appState?.lastGlucoseString() ?? "-")
+                    Text(shown?.reading.glucoseString ?? "-")
                         .font(.largeTitle)
                         .bold()
                     
-                    Text("\(stateViewModel.appState?.minutesSinceLastReading() ?? 0)m")
+                    Text("\(shown?.reading.minutesOld(now: context.date) ?? 0)m")
                         .font(.footnote)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(stateViewModel.appState?.readingAgeColor() ?? Color.red)
+                        .background(shown?.reading.ageColor(now: context.date) ?? Color.red)
                         .cornerRadius(4)
                 }
                 

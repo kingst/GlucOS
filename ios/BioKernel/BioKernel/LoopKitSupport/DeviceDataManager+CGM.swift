@@ -97,6 +97,50 @@ nonisolated class MosCgmManagerDelegate: CGMManagerDelegate {
         let deviceDataManager = self.deviceDataManager
         dispatchQueue.async { await deviceDataManager?.updateCgm(hasValidSensorSession: status.hasValidSensorSession) }
     }
+
+    /// The watch app can read the sensor itself, which is what makes the kit
+    /// show its "Read on Apple Watch" section (dev/backlog/direct-g7-watch.md).
+    func supportsWatchDirectRead(for manager: CGMManager) -> Bool {
+        return true
+    }
+}
+
+// MARK: - Sharing the sensor with the watch
+
+extension WatchSensorShare {
+    /// What the watch needs to read the phone's CGM itself, or `.off` when
+    /// the CGM cannot be shared or the user has not turned sharing on.
+    ///
+    /// This is the only thing about the sensor that leaves the phone, and it
+    /// goes one way: the watch's readings never come back
+    /// (dev/backlog/direct-g7-watch.md section 6).
+    @MainActor
+    static func current(for cgmManager: CGMManager?) -> WatchSensorShare {
+        guard let sharing = cgmManager as? DeviceConfigurationSharing, sharing.isConfigurationSharingEnabled else {
+            return .off
+        }
+        return WatchSensorShare(export: sharing.exportConfiguration())
+    }
+
+    /// Wraps a kit's export for the application context.
+    init(export: SharedDeviceConfiguration) {
+        // Without the export's own time, as Trio does, so an unchanged sensor
+        // encodes the same way every time it is sent.
+        let configuration = SharedDeviceConfiguration(
+            managerIdentifier: export.managerIdentifier,
+            asOf: .distantPast,
+            state: export.state
+        )
+        let data = try? PropertyListSerialization.data(
+            fromPropertyList: configuration.rawValue,
+            format: .binary,
+            options: 0
+        )
+        if data == nil {
+            DiagnosticLog(category: "WatchSensorShare").error("Could not encode the CGM configuration for the watch")
+        }
+        self.init(watchReadsSensor: true, sensorConfiguration: data)
+    }
 }
 
 // MARK: - CGMManagerOnboardingDelegate
