@@ -7,7 +7,7 @@ from GlucOS: how much glucose a unit of insulin accounts for, how much
 of the insulin on board is basal, and the added-glucose estimate. They
 are:
 
-  * Target glucose
+  * Target glucose, both the profile target and the effective target
 
   * dosing multiplier
 
@@ -16,9 +16,12 @@ are:
   * basal rate
 
 The insulin sensitivity and basal rate are the physiological values
-_not_ the adjusted values that use the dosing multiplier. The target
-glucose _does_ include the adjusted value since this isn't being used
-to model physiology, it's an algorithm setting.
+_not_ the adjusted values that use the dosing multiplier. For the
+target glucose we publish both. The effective target _does_ include
+the adjusted value since this isn't being used to model physiology,
+it's an algorithm setting. The profile target is there beside it so a
+consumer can see where the target goes back to when the adjustment
+ends, and can measure outcomes against the user's own goal.
 
 These values are not sufficient to reproduce a dose. A dose also
 depends on the PID gains, the low-pass filter setting, the max basal
@@ -37,7 +40,8 @@ days.
 GlucOS appends one row for each loop tick that runs the dosing
 calculation. The row holds the values that tick dosed with:
 
-  - {at, cgmReadingAt, targetGlucoseInMgDl, dosingMultiplier,
+  - {at, cgmReadingAt, targetGlucoseInMgDl,
+    effectiveTargetGlucoseInMgDl, dosingMultiplier,
     insulinSensitivityInMgDlPerUnit, basalRateInUnitsPerHour}
 
   - `at` is the time of the loop tick. `cgmReadingAt` is the timestamp
@@ -46,9 +50,15 @@ calculation. The row holds the values that tick dosed with:
     `lastCgmTickHandledAt`, so the row joins to both. Both are Unix
     timestamps like the rest of the interface.
 
-  - `targetGlucoseInMgDl` is the target the tick dosed toward. While
-    an override moves the target this is the override's target, and
-    otherwise it is the settings target.
+  - `targetGlucoseInMgDl` is the profile target: the settings target,
+    which is what the tick would have dosed toward with no override.
+    The unqualified names on the row are all profile values.
+
+  - `effectiveTargetGlucoseInMgDl` is the target the tick dosed
+    toward. While an override moves the target this is the override's
+    target, and otherwise it equals `targetGlucoseInMgDl`. It is
+    always present, like the multiplier, so a consumer needs no
+    branch.
 
   - `dosingMultiplier` is the multiplier of the override in effect on
     the tick, after the override guardrails have clamped it. It is
@@ -70,6 +80,18 @@ insulinSensitivityInMgDlPerUnit / dosingMultiplier
 The multiplier applies to that dose sizing and to nothing else. The
 integrator input, the biological invariant and the added-glucose
 estimate all use the insulin sensitivity and basal rate as published.
+
+### The two targets
+
+We publish the resulting target and not an offset from the profile
+target. An offset would mirror the dosing multiplier, but a consumer
+that wants what GlucOS is steering toward would have to remember to
+add it, and one that forgot would steer toward the wrong number. With
+the resulting target a consumer reads one value.
+
+The second field is "effective" and not "current" because the
+interface already uses "current" for records still in motion, as in
+`current_insulin_dosing.json`, and these rows are history.
 
 ### Basal rate and insulin sensitivity
 
@@ -94,11 +116,11 @@ row, because the calculation ran and the PID state moved on.
 
 ### What we leave out
 
-The row does not name the override in effect. A consumer sees the
-target and the multiplier, and cannot tell a target that an override
-moved from a change to the settings target. That is enough to
-reproduce the calculations, and it keeps the override policy names
-out of the interface.
+The row does not name the override in effect. A consumer can see that
+the target is adjusted and by how much, from the two targets, and that
+dosing is scaled, from the multiplier. They cannot see which setting
+did it or when it ends. That is enough to reproduce the calculations,
+and it keeps the override policy names out of the interface.
 
 ## Implementation notes
 

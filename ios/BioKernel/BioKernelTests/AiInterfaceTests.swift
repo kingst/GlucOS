@@ -1594,21 +1594,25 @@ struct AiInterfaceTests {
             at: at,
             cgmReadingAt: cgmReadingAt,
             targetGlucoseInMgDl: 90,
+            // The same as the settings target with nothing moving it.
+            effectiveTargetGlucoseInMgDl: 90,
             dosingMultiplier: 1,
             insulinSensitivityInMgDlPerUnit: 55,
             basalRateInUnitsPerHour: 0.3
         ))
     }
 
-    /// The target is the one the tick dosed toward, so an override's target
-    /// replaces the settings target. The insulin sensitivity and basal rate go
-    /// the other way: they stay the settings values, and the multiplier that
-    /// scaled them is published beside them.
-    @Test func aSettingsRowUnderAnOverrideHoldsItsTargetAndTheUnscaledPair() {
+    /// Both targets are on the row: the settings target, which an override
+    /// does not change, and the target the tick dosed toward, which is the
+    /// override's while one moves the target. The insulin sensitivity and
+    /// basal rate stay the settings values, and the multiplier that scaled
+    /// them is published beside them.
+    @Test func aSettingsRowUnderAnOverrideHoldsBothTargetsAndTheUnscaledPair() {
         let at = Date.f("2026-03-14 12:00:00 +0000")
 
         let exercise = LocalAiInterfaceStorage.settingsRecord(outputs: makeExerciseOutputs(), cgmReadingAt: at, at: at)
-        #expect(exercise.targetGlucoseInMgDl == 140)
+        #expect(exercise.targetGlucoseInMgDl == 90, "the settings target, override or not")
+        #expect(exercise.effectiveTargetGlucoseInMgDl == 140)
         #expect(exercise.dosingMultiplier == 0.6)
         #expect(exercise.insulinSensitivityInMgDlPerUnit == 55, "not the 91.7 the PID dosed with")
         #expect(exercise.basalRateInUnitsPerHour == 0.3, "not the 0.18 the PID dosed with")
@@ -1618,7 +1622,8 @@ struct AiInterfaceTests {
             outputs: makeOutputs(overridePolicy: "mealSoon", overrideTargetGlucoseInMgDl: 75),
             cgmReadingAt: at, at: at
         )
-        #expect(mealSoon.targetGlucoseInMgDl == 75)
+        #expect(mealSoon.targetGlucoseInMgDl == 90)
+        #expect(mealSoon.effectiveTargetGlucoseInMgDl == 75)
         #expect(mealSoon.dosingMultiplier == 1)
 
         // Digestion scales dosing and leaves the target alone.
@@ -1632,15 +1637,17 @@ struct AiInterfaceTests {
             cgmReadingAt: at, at: at
         )
         #expect(digestion.targetGlucoseInMgDl == 90)
+        #expect(digestion.effectiveTargetGlucoseInMgDl == 90)
         #expect(digestion.dosingMultiplier == 1.3)
         #expect(digestion.insulinSensitivityInMgDlPerUnit == 55)
         #expect(digestion.basalRateInUnitsPerHour == 0.3)
     }
 
     /// The wire format, read the way a reader would rather than through our own
-    /// struct: one line per tick, six keys and no others, timestamps in epoch
-    /// seconds, and a multiplier that is there even when nothing scales dosing.
-    @Test func settingsRowsAreOneLinePerTickWithSixKeysAndEpochSeconds() async throws {
+    /// struct: one line per tick, seven keys and no others, timestamps in epoch
+    /// seconds, and an effective target and a multiplier that are there even
+    /// when no override is on.
+    @Test func settingsRowsAreOneLinePerTickWithSevenKeysAndEpochSeconds() async throws {
         let container = try makeContainer()
         let box = InMemoryStoredObject.Box()
         let now = Date.f("2026-03-14 12:00:00 +0000")
@@ -1661,8 +1668,8 @@ struct AiInterfaceTests {
             let raw = try #require(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
             // No override name, no version key, nothing but what the doc lists.
             #expect(Set(raw.keys) == [
-                "at", "cgmReadingAt", "targetGlucoseInMgDl", "dosingMultiplier",
-                "insulinSensitivityInMgDlPerUnit", "basalRateInUnitsPerHour"
+                "at", "cgmReadingAt", "targetGlucoseInMgDl", "effectiveTargetGlucoseInMgDl",
+                "dosingMultiplier", "insulinSensitivityInMgDlPerUnit", "basalRateInUnitsPerHour"
             ])
             #expect(raw["at"] as? String == nil)
             #expect(raw["cgmReadingAt"] as? String == nil)
@@ -1672,17 +1679,19 @@ struct AiInterfaceTests {
         #expect(first["at"] as? Double == now.timeIntervalSince1970)
         #expect(first["cgmReadingAt"] as? Double == (now - 20).timeIntervalSince1970)
         #expect(first["dosingMultiplier"] as? Double == 1, "present with no override, so a reader needs no branch")
+        #expect(first["targetGlucoseInMgDl"] as? Double == 90)
+        #expect(first["effectiveTargetGlucoseInMgDl"] as? Double == 90, "present with no override too")
 
         let published = try readSettings(container, day: "2026-03-14")
         #expect(published == [
             SettingsRecord(
                 at: now, cgmReadingAt: now - 20,
-                targetGlucoseInMgDl: 90, dosingMultiplier: 1,
+                targetGlucoseInMgDl: 90, effectiveTargetGlucoseInMgDl: 90, dosingMultiplier: 1,
                 insulinSensitivityInMgDlPerUnit: 55, basalRateInUnitsPerHour: 0.3
             ),
             SettingsRecord(
                 at: nextTick, cgmReadingAt: nextTick - 20,
-                targetGlucoseInMgDl: 140, dosingMultiplier: 0.6,
+                targetGlucoseInMgDl: 90, effectiveTargetGlucoseInMgDl: 140, dosingMultiplier: 0.6,
                 insulinSensitivityInMgDlPerUnit: 55, basalRateInUnitsPerHour: 0.3
             )
         ])

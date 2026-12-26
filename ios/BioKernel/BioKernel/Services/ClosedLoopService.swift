@@ -259,8 +259,9 @@ actor LoopRunner: ClosedLoopService {
         //    it is not mistaken for something this change fixed.
         let recorded = await store(record, safetyState: run.safetyState, at: at)
 
-        // 3. The AI interface's settings row: the target, dosing multiplier,
-        //    insulin sensitivity and basal rate this tick dosed with
+        // 3. The AI interface's settings row: the settings target and the
+        //    target this tick dosed toward, and the dosing multiplier, insulin
+        //    sensitivity and basal rate it dosed with
         //    (dev/backlog/ai-interface-ext.md).
         //
         //    For every tick that ran the dosing calculation, so a pump error

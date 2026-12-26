@@ -157,9 +157,10 @@ struct GlucoseRecord: Codable, Equatable {
 /// a dose, which also depends on controller settings and state that are not
 /// published.
 ///
-/// The row does not name the override in effect, on purpose: the target and
-/// the multiplier are what a reader calculates with, and the override policy
-/// names stay out of the interface.
+/// The row does not name the override in effect, on purpose. A reader can see
+/// that the target is adjusted and by how much, from the two targets, and that
+/// dosing is scaled, from the multiplier. Those are what a reader calculates
+/// with, and the override policy names stay out of the interface.
 struct SettingsRecord: Codable, Equatable {
     /// The time of the loop tick.
     let at: Date
@@ -167,9 +168,18 @@ struct SettingsRecord: Codable, Equatable {
     /// `measuredAt` in `glucose.<UTC_DAY>.jsonl` and as `lastCgmTickHandledAt`,
     /// so a row joins to both.
     let cgmReadingAt: Date
-    /// The target the tick dosed toward: the override's target while an
-    /// override moves the target, and the settings target otherwise.
+    /// The profile target: the settings target, which is what the tick would
+    /// have dosed toward with no override. The unqualified names on this row
+    /// are all profile values, this one included.
     let targetGlucoseInMgDl: Double
+    /// The target the tick dosed toward: the override's target while an
+    /// override moves the target, and `targetGlucoseInMgDl` otherwise. Always
+    /// present, for the same reason the multiplier is.
+    ///
+    /// Published as the resulting target and not as an offset, so a reader
+    /// that wants what GlucOS is steering toward reads one value and has
+    /// nothing to add.
+    let effectiveTargetGlucoseInMgDl: Double
     /// The multiplier of the override in effect, after the override
     /// guardrails' clamp, and 1 when no override scales dosing. Always present,
     /// so a reader's arithmetic needs no branch.

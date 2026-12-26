@@ -322,14 +322,16 @@ actor LocalAiInterfaceStorage: AiInterfaceStorage {
     ///
     /// The pipeline records the settings values on every tick and what an
     /// override put in their place beside them. This is where the two are
-    /// folded into what a reader calculates with: the target the tick dosed
-    /// toward, the settings insulin sensitivity and basal rate, and the
+    /// folded into what a reader calculates with: the settings target and the
+    /// target the tick dosed toward, which are the same with no target
+    /// override, then the settings insulin sensitivity and basal rate, and the
     /// multiplier that scaled them, which is 1 with no dosing override.
     static func settingsRecord(outputs: PipelineOutputs, cgmReadingAt: Date, at: Date) -> SettingsRecord {
         return SettingsRecord(
             at: at,
             cgmReadingAt: cgmReadingAt,
-            targetGlucoseInMgDl: outputs.overrideTargetGlucoseInMgDl ?? outputs.targetGlucoseInMgDl,
+            targetGlucoseInMgDl: outputs.targetGlucoseInMgDl,
+            effectiveTargetGlucoseInMgDl: outputs.overrideTargetGlucoseInMgDl ?? outputs.targetGlucoseInMgDl,
             dosingMultiplier: outputs.overrideDosingMultiplier ?? 1,
             insulinSensitivityInMgDlPerUnit: outputs.insulinSensitivity,
             basalRateInUnitsPerHour: outputs.basalRate

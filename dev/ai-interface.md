@@ -176,15 +176,21 @@ depends on controller settings and state that GlucOS does not publish.
 See backlog/ai-interface-ext.md for the reasoning. The records for
 this file are:
 
-  - {at, cgmReadingAt, targetGlucoseInMgDl, dosingMultiplier,
+  - {at, cgmReadingAt, targetGlucoseInMgDl,
+    effectiveTargetGlucoseInMgDl, dosingMultiplier,
     insulinSensitivityInMgDlPerUnit, basalRateInUnitsPerHour}
 
   - `at` is the time of the loop tick. `cgmReadingAt` is the timestamp
     of the CGM reading the tick ran on, which is the same value as
     `measuredAt` in the glucose file and as `lastCgmTickHandledAt`.
 
-  - `targetGlucoseInMgDl` is the target the tick dosed toward,
-    including any temporary adjustment to it.
+  - `targetGlucoseInMgDl` is the profile target: the user's own
+    target, which GlucOS returns to when nothing is adjusting it.
+
+  - `effectiveTargetGlucoseInMgDl` is the target the tick dosed
+    toward, including any temporary adjustment. It is always present
+    and equals `targetGlucoseInMgDl` when there is no adjustment. Use
+    this one for what GlucOS is steering toward.
 
   - `insulinSensitivityInMgDlPerUnit` and `basalRateInUnitsPerHour`
     are the physiological values in effect at the tick. The basal rate

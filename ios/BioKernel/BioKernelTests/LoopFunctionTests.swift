@@ -556,6 +556,7 @@ struct LoopFunctionTests {
                 // The same timestamp the tick marker carries, so the two join.
                 cgmReadingAt: cgmReadingAt,
                 targetGlucoseInMgDl: snapshot.targetGlucoseInMgDl,
+                effectiveTargetGlucoseInMgDl: snapshot.targetGlucoseInMgDl,
                 dosingMultiplier: 1,
                 insulinSensitivityInMgDlPerUnit: snapshot.learnedInsulinSensitivity(at: now),
                 basalRateInUnitsPerHour: snapshot.learnedBasalRate(at: now)
@@ -565,8 +566,9 @@ struct LoopFunctionTests {
     }
 
     /// Exercise is the one setting that does both: it raises the target by 50
-    /// and doses at 0.6. The row carries the raised target and the multiplier,
-    /// and the insulin sensitivity and basal rate stay the settings values.
+    /// and doses at 0.6. The row carries the raised target as its effective
+    /// target and the multiplier, and the target, insulin sensitivity and
+    /// basal rate stay the settings values.
     @Test mutating func anOverrideTickPublishesItsTargetAndMultiplierBesideTheSettingsValues() async throws {
         let (container, aiInterfaceStorage) = try await makeAiInterfaceStorage()
         closedLoop = makeClosedLoopService(
@@ -587,7 +589,8 @@ struct LoopFunctionTests {
         #expect(result, "Loop should have dosed")
         let snapshot = settings.snapshot()
         let row = try #require(try readSettingsRows(container).first)
-        #expect(row.targetGlucoseInMgDl == ExercisePolicy.target(settingsTargetMgDl: snapshot.targetGlucoseInMgDl))
+        #expect(row.targetGlucoseInMgDl == snapshot.targetGlucoseInMgDl)
+        #expect(row.effectiveTargetGlucoseInMgDl == ExercisePolicy.target(settingsTargetMgDl: snapshot.targetGlucoseInMgDl))
         #expect(row.dosingMultiplier == 0.6)
         #expect(row.insulinSensitivityInMgDlPerUnit == snapshot.learnedInsulinSensitivity(at: now))
         #expect(row.basalRateInUnitsPerHour == snapshot.learnedBasalRate(at: now))
