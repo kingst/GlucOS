@@ -5,8 +5,9 @@
 //  Created by Sam King on 8/1/26.
 //
 //  The wire format GlucOS publishes into the shared app-group container for AI
-//  apps to read. See dev/ai-interface.md for the requirements and
-//  dev/backlog/ai-interface-prompt.md §5 for the field mapping.
+//  apps to read. See dev/ai-interface.md for the requirements,
+//  dev/backlog/ai-interface-prompt.md §5 for the field mapping, and
+//  dev/backlog/ai-interface-ext.md for the settings rows.
 //
 //  Two rules readers depend on:
 //    - There is no `version` key. A missing version implies v=1.
@@ -145,6 +146,46 @@ struct GlucoseRecord: Codable, Equatable {
     /// Unrounded, which is what GlucOS's own dosing reads, so a reader
     /// reconstructing a decision sees the number that produced it.
     let glucoseInMgDl: Double
+}
+
+// MARK: - settings.<UTC_DAY>.jsonl
+
+/// What one loop tick dosed with (dev/backlog/ai-interface-ext.md).
+///
+/// One row per tick that ran the dosing calculation. Enough for a reader to
+/// reproduce GlucOS's physiological calculations, and not enough to reproduce
+/// a dose, which also depends on controller settings and state that are not
+/// published.
+///
+/// The row does not name the override in effect, on purpose: the target and
+/// the multiplier are what a reader calculates with, and the override policy
+/// names stay out of the interface.
+struct SettingsRecord: Codable, Equatable {
+    /// The time of the loop tick.
+    let at: Date
+    /// The timestamp of the CGM reading the tick ran on. The same value as
+    /// `measuredAt` in `glucose.<UTC_DAY>.jsonl` and as `lastCgmTickHandledAt`,
+    /// so a row joins to both.
+    let cgmReadingAt: Date
+    /// The target the tick dosed toward: the override's target while an
+    /// override moves the target, and the settings target otherwise.
+    let targetGlucoseInMgDl: Double
+    /// The multiplier of the override in effect, after the override
+    /// guardrails' clamp, and 1 when no override scales dosing. Always present,
+    /// so a reader's arithmetic needs no branch.
+    ///
+    /// The PID sizes its dose with the basal rate times this and the insulin
+    /// sensitivity divided by this, and it applies to nothing else.
+    let dosingMultiplier: Double
+    /// `learnedInsulinSensitivity(at:)` and `learnedBasalRate(at:)` from the
+    /// settings, evaluated at the tick. These are the values the dosing
+    /// multiplier has not been applied to.
+    ///
+    /// The value at the tick and not the schedule, because the schedule's
+    /// blocks are in the phone's local time and a reader holding epoch seconds
+    /// cannot work out which block a tick fell in.
+    let insulinSensitivityInMgDlPerUnit: Double
+    let basalRateInUnitsPerHour: Double
 }
 
 // MARK: - meal_announcements.<UTC_DAY>.jsonl

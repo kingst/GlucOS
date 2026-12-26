@@ -499,6 +499,165 @@ struct LoopFunctionTests {
         #expect(try readCgmTickMarker(container) == nil)
     }
 
+    // MARK: - AI interface: the settings row
+    //
+    // One row in `settings.<UTC_DAY>.jsonl` for each tick that ran the dosing
+    // calculation, holding what it dosed with
+    // (dev/backlog/ai-interface-ext.md). Which ticks those are is the loop's
+    // decision, so it is tested here. The row's format and its file are in
+    // `AiInterfaceTests`.
+
+    /// Every settings row published, across day files, read the way the spec
+    /// tells readers to.
+    func readSettingsRows(_ container: AiInterfaceContainer) throws -> [SettingsRecord] {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .secondsSince1970
+        return try container.settingsDayFiles().flatMap { file -> [SettingsRecord] in
+            let text = String(decoding: try Data(contentsOf: file.url), as: UTF8.self)
+            var lines = text.components(separatedBy: "\n")
+            _ = lines.popLast()
+            return try lines.map { try decoder.decode(SettingsRecord.self, from: Data($0.utf8)) }
+        }
+    }
+
+    /// Fresh glucose and a fresh pump sync, so the tick reaches the pipeline.
+    /// Returns the timestamp of the reading it will run on.
+    func prepareTickThatReachesThePipeline() async -> Date {
+        settings.closedLoopEnabled = true
+        settings.freshnessIntervalInSeconds = 10 * 60
+        settings.useMicroBolus = false
+        let cgmReadingAt = now.addingTimeInterval(-5 * 60)
+        await glucoseStorage.addGlucoseReading(
+            quantity: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: 150),
+            date: cgmReadingAt
+        )
+        insulinStorage.mockLastPumpSync = now.addingTimeInterval(-5 * 60)
+        return cgmReadingAt
+    }
+
+    @Test mutating func aDosedLoopPublishesWhatItDosedWith() async throws {
+        let (container, aiInterfaceStorage) = try await makeAiInterfaceStorage()
+        closedLoop = makeClosedLoopService(
+            settings: settings,
+            glucoseStorage: glucoseStorage,
+            insulinStorage: insulinStorage,
+            aiInterfaceStorage: aiInterfaceStorage
+        )
+        #expect(try readSettingsRows(container).isEmpty)
+        let cgmReadingAt = await prepareTickThatReachesThePipeline()
+
+        let result: Bool = await closedLoop.loop(at: now, pumpManager: deviceManager.pumpManager, cgmPumpMetadata: deviceManager.cgmPumpMetadata())
+
+        #expect(result, "Loop should have dosed")
+        let snapshot = settings.snapshot()
+        #expect(try readSettingsRows(container) == [
+            SettingsRecord(
+                at: now,
+                // The same timestamp the tick marker carries, so the two join.
+                cgmReadingAt: cgmReadingAt,
+                targetGlucoseInMgDl: snapshot.targetGlucoseInMgDl,
+                dosingMultiplier: 1,
+                insulinSensitivityInMgDlPerUnit: snapshot.learnedInsulinSensitivity(at: now),
+                basalRateInUnitsPerHour: snapshot.learnedBasalRate(at: now)
+            )
+        ])
+        #expect(try readCgmTickMarker(container) == cgmReadingAt)
+    }
+
+    /// Exercise is the one setting that does both: it raises the target by 50
+    /// and doses at 0.6. The row carries the raised target and the multiplier,
+    /// and the insulin sensitivity and basal rate stay the settings values.
+    @Test mutating func anOverrideTickPublishesItsTargetAndMultiplierBesideTheSettingsValues() async throws {
+        let (container, aiInterfaceStorage) = try await makeAiInterfaceStorage()
+        closedLoop = makeClosedLoopService(
+            settings: settings,
+            glucoseStorage: glucoseStorage,
+            insulinStorage: insulinStorage,
+            targetGlucoseService: MockTargetGlucose(
+                kind: .exercise,
+                startedAt: now,
+                settingsTargetMgDl: settings.snapshot().targetGlucoseInMgDl
+            ),
+            aiInterfaceStorage: aiInterfaceStorage
+        )
+        _ = await prepareTickThatReachesThePipeline()
+
+        let result: Bool = await closedLoop.loop(at: now, pumpManager: deviceManager.pumpManager, cgmPumpMetadata: deviceManager.cgmPumpMetadata())
+
+        #expect(result, "Loop should have dosed")
+        let snapshot = settings.snapshot()
+        let row = try #require(try readSettingsRows(container).first)
+        #expect(row.targetGlucoseInMgDl == ExercisePolicy.target(settingsTargetMgDl: snapshot.targetGlucoseInMgDl))
+        #expect(row.dosingMultiplier == 0.6)
+        #expect(row.insulinSensitivityInMgDlPerUnit == snapshot.learnedInsulinSensitivity(at: now))
+        #expect(row.basalRateInUnitsPerHour == snapshot.learnedBasalRate(at: now))
+    }
+
+    @Test mutating func aLoopThatSkipsPublishesNoSettingsRow() async throws {
+        let (container, aiInterfaceStorage) = try await makeAiInterfaceStorage()
+        closedLoop = makeClosedLoopService(
+            settings: settings,
+            glucoseStorage: glucoseStorage,
+            insulinStorage: insulinStorage,
+            aiInterfaceStorage: aiInterfaceStorage
+        )
+
+        // Open loop with fresh data: the tick skips before the dosing
+        // calculation runs, so there is nothing it dosed with.
+        _ = await prepareTickThatReachesThePipeline()
+        settings.closedLoopEnabled = false
+
+        let result: Bool = await closedLoop.loop(at: now, pumpManager: deviceManager.pumpManager, cgmPumpMetadata: deviceManager.cgmPumpMetadata())
+
+        #expect(!result)
+        #expect(try readSettingsRows(container).isEmpty)
+    }
+
+    /// The calculation ran and the PID state moved on, so the tick has a row
+    /// even though the pump refused the result. The tick marker is the other
+    /// way round: it stays where it was, because GlucOS is not done with this
+    /// reading.
+    @Test mutating func aFailedPumpCommandStillPublishesItsSettingsRow() async throws {
+        let (container, aiInterfaceStorage) = try await makeAiInterfaceStorage()
+        closedLoop = makeClosedLoopService(
+            settings: settings,
+            glucoseStorage: glucoseStorage,
+            insulinStorage: insulinStorage,
+            aiInterfaceStorage: aiInterfaceStorage
+        )
+        let cgmReadingAt = await prepareTickThatReachesThePipeline()
+        pumpManager.state.pumpErrorDetected = true
+
+        let result: Bool = await closedLoop.loop(at: now, pumpManager: deviceManager.pumpManager, cgmPumpMetadata: deviceManager.cgmPumpMetadata())
+
+        #expect(!result)
+        let rows = try readSettingsRows(container)
+        #expect(rows.map { $0.at } == [now])
+        #expect(rows.map { $0.cgmReadingAt } == [cgmReadingAt])
+        #expect(try readCgmTickMarker(container) == nil)
+    }
+
+    /// The row says what the tick calculated with, which is true whatever
+    /// happened to the loop record store, so it does not wait on the record the
+    /// way the tick marker does.
+    @Test mutating func aFailedRecordStillPublishesItsSettingsRow() async throws {
+        let (container, aiInterfaceStorage) = try await makeAiInterfaceStorage()
+        closedLoop = makeClosedLoopService(
+            settings: settings,
+            glucoseStorage: glucoseStorage,
+            insulinStorage: insulinStorage,
+            recordStore: MockLoopRecordStore(failWrites: true),
+            aiInterfaceStorage: aiInterfaceStorage
+        )
+        _ = await prepareTickThatReachesThePipeline()
+
+        let result: Bool = await closedLoop.loop(at: now, pumpManager: deviceManager.pumpManager, cgmPumpMetadata: deviceManager.cgmPumpMetadata())
+
+        #expect(result, "the pump commands succeeded, whatever happened to the record")
+        #expect(try readSettingsRows(container).map { $0.at } == [now])
+        #expect(try readCgmTickMarker(container) == nil, "an unrecorded dose must not advertise completion")
+    }
+
     // MARK: - The launch path
 
     /// Pins the fix for the watchdog kill: constructing a `LoopRunner` reads

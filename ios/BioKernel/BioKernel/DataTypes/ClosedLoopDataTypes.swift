@@ -277,6 +277,13 @@ public struct PipelineOutputs: Codable {
     /// settings values above.
     let overrideBasalRate: Double?
     let overrideInsulinSensitivity: Double?
+    /// The dosing multiplier the scaled pair above came from, after the
+    /// override guardrails' clamp, only while an override scales dosing.
+    ///
+    /// The loop record store has no column for it. Its reader is the AI
+    /// interface's settings row, which publishes the settings pair and this
+    /// multiplier (dev/backlog/ai-interface-ext.md).
+    let overrideDosingMultiplier: Double?
     let pidTempBasalResult: PIDTempBasalResult
     let candidates: DoseCandidates
     let machineLearningInsulinLastThreeHours: Double
@@ -293,6 +300,7 @@ public struct PipelineOutputs: Codable {
         case basalRate
         case overrideBasalRate
         case overrideInsulinSensitivity
+        case overrideDosingMultiplier
         case pidTempBasalResult
         case candidates
         case machineLearningInsulinLastThreeHours
@@ -319,6 +327,7 @@ extension PipelineOutputs {
         self.basalRate = try container.decode(Double.self, forKey: .basalRate)
         self.overrideBasalRate = try container.decodeIfPresent(Double.self, forKey: .overrideBasalRate)
         self.overrideInsulinSensitivity = try container.decodeIfPresent(Double.self, forKey: .overrideInsulinSensitivity)
+        self.overrideDosingMultiplier = try container.decodeIfPresent(Double.self, forKey: .overrideDosingMultiplier)
         self.pidTempBasalResult = try container.decode(PIDTempBasalResult.self, forKey: .pidTempBasalResult)
         self.candidates = try container.decode(DoseCandidates.self, forKey: .candidates)
         self.machineLearningInsulinLastThreeHours = try container.decode(Double.self, forKey: .machineLearningInsulinLastThreeHours)
@@ -464,6 +473,9 @@ struct DosingPipeline {
             basalRate: basalRate,
             overrideBasalRate: dosing.isOverridden ? dosing.basalRate : nil,
             overrideInsulinSensitivity: dosing.isOverridden ? dosing.insulinSensitivity : nil,
+            // The same dosing override `dosing` was built from, so it is
+            // present on exactly the ticks the scaled pair is.
+            overrideDosingMultiplier: targetGlucose.dosingOverride?.dosingMultiplier,
             pidTempBasalResult: pidTempBasal,
             candidates: candidates,
             machineLearningInsulinLastThreeHours: safetyTempBasalResult.machineLearningInsulinLastThreeHours,

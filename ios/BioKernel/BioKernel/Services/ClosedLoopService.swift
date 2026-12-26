@@ -61,8 +61,10 @@ struct LoopRun {
     /// The ledger entry this tick earned, or nil when it never programmed a dose
     /// — `.skipped` and `.pumpError` both return before the pump was set.
     let safetyState: SafetyState?
-    /// The CGM reading this run consumed. Carried out so the AI interface marker
-    /// can be published *after* the transaction commits rather than mid-loop.
+    /// The CGM reading this run consumed, or nil for a run that skipped. Carried
+    /// out so the AI interface marker can be published *after* the transaction
+    /// commits rather than mid-loop, and so the AI interface's settings row can
+    /// name the reading its tick ran on.
     let cgmReadingAt: Date?
 
     init(result: ClosedLoopResult, safetyState: SafetyState? = nil, cgmReadingAt: Date? = nil) {
@@ -90,10 +92,11 @@ actor LoopRunner: ClosedLoopService {
     /// recorded, the throttle opens, and the safety service refuses the ML
     /// budget. See LoopRecordStore §7.
     private let recordStore: LoopRecordStore?
-    /// Only ever told that a loop finished issuing pump commands, so an AI app
-    /// polling the shared container knows the file it is reading describes this
-    /// CGM reading rather than the one before it. Nothing here reads back from it
-    /// and nothing it does can change a dose.
+    /// Told two things, both after the fact: what a tick dosed with, and that a
+    /// loop finished issuing pump commands, so an AI app polling the shared
+    /// container knows the file it is reading describes this CGM reading rather
+    /// than the one before it. Nothing here reads back from it and nothing it
+    /// does can change a dose.
     private let aiInterfaceStorage: AiInterfaceStorage?
     /// Copies AI meal announcements out of the shared container and into the
     /// 90-day store, once per tick, before anything else happens.
@@ -256,7 +259,24 @@ actor LoopRunner: ClosedLoopService {
         //    it is not mistaken for something this change fixed.
         let recorded = await store(record, safetyState: run.safetyState, at: at)
 
-        // 3. Only now the AI interface marker. It says "GlucOS is done with this
+        // 3. The AI interface's settings row: the target, dosing multiplier,
+        //    insulin sensitivity and basal rate this tick dosed with
+        //    (dev/backlog/ai-interface-ext.md).
+        //
+        //    For every tick that ran the dosing calculation, so a pump error
+        //    gets a row and a skip does not: the calculation ran and the PID
+        //    state moved on whether or not the pump took the result. It does
+        //    not wait on `recorded` either. The row says what was calculated
+        //    with, which is true whatever happened to the store, and it makes
+        //    no claim that anything was delivered.
+        //
+        //    Before the marker below, so a reader that waits for the marker to
+        //    reach its reading finds this tick's row already there.
+        if let outputs = run.result.outcome.snapshot?.outputs, let cgmReadingAt = run.cgmReadingAt {
+            await aiInterfaceStorage?.exportSettings(outputs: outputs, cgmReadingAt: cgmReadingAt, at: at)
+        }
+
+        // 4. Only now the AI interface marker. It says "GlucOS is done with this
         //    reading", so it can only be written once that is true in every sense
         //    a reader should act on: the commands were sent *and* what we did with
         //    them is durable. Previously it ran between the two writes; the
@@ -269,7 +289,7 @@ actor LoopRunner: ClosedLoopService {
             await aiInterfaceStorage?.recordCgmTickHandled(cgmReadingAt: cgmReadingAt, at: at)
         }
 
-        // 4. UI state, which reflects what happened whether or not it was stored.
+        // 5. UI state, which reflects what happened whether or not it was stored.
         lastClosedLoopRun = record
         await updateFilteredGlucoseChartData(at: at)
         delegate?.update(record: record)
@@ -349,16 +369,18 @@ actor LoopRunner: ClosedLoopService {
         let tempBasalToProgram = outputs.decision.tempBasalUnitsPerHour ?? 0
 
         let correctionDuration = settings.correctionDurationInSeconds
+        // A pump error carries the reading out too: the marker is still only
+        // published for a dosed tick, and the settings row is written for both.
         if let pumpError = await pumpManager.enactTempBasal(unitsPerHour: tempBasalToProgram, for: correctionDuration) {
             print("Pump error: \(String(describing: pumpError))")
-            return LoopRun(result: .pumpError(at: at, settings: settings, cgmPumpMetadata: cgmPumpMetadata, snapshot: snapshot))
+            return LoopRun(result: .pumpError(at: at, settings: settings, cgmPumpMetadata: cgmPumpMetadata, snapshot: snapshot), cgmReadingAt: glucoseReading.date)
         }
 
         if case .microBolus(let rawUnits) = outputs.decision {
             let units = pumpManager.roundToSupportedBolusVolume(units: rawUnits)
             if let pumpError = await pumpManager.enactBolus(units: units, activationType: .automatic, doseProgress: doseProgress) {
                 print("Pump error: \(String(describing: pumpError))")
-                return LoopRun(result: .pumpError(at: at, settings: settings, cgmPumpMetadata: cgmPumpMetadata, snapshot: snapshot))
+                return LoopRun(result: .pumpError(at: at, settings: settings, cgmPumpMetadata: cgmPumpMetadata, snapshot: snapshot), cgmReadingAt: glucoseReading.date)
             }
         }
 

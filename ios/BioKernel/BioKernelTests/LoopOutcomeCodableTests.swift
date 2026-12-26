@@ -23,13 +23,14 @@ import Foundation
 
 struct LoopOutcomeCodableTests {
 
-    /// A tick with no override by default. The arguments are the four fields
+    /// A tick with no override by default. The arguments are the five fields
     /// an override fills in.
     private func makeSnapshot(
         overridePolicy: String? = nil,
         overrideTargetGlucoseInMgDl: Double? = nil,
         overrideBasalRate: Double? = nil,
-        overrideInsulinSensitivity: Double? = nil
+        overrideInsulinSensitivity: Double? = nil,
+        overrideDosingMultiplier: Double? = nil
     ) -> LoopSnapshot {
         let pid = PIDTempBasalResult(
             at: Date(timeIntervalSince1970: 1_777_687_460),
@@ -59,6 +60,7 @@ struct LoopOutcomeCodableTests {
             basalRate: 0.3,
             overrideBasalRate: overrideBasalRate,
             overrideInsulinSensitivity: overrideInsulinSensitivity,
+            overrideDosingMultiplier: overrideDosingMultiplier,
             pidTempBasalResult: pid,
             candidates: candidates,
             machineLearningInsulinLastThreeHours: 0,
@@ -127,12 +129,13 @@ struct LoopOutcomeCodableTests {
     /// a tick with no override rather than fail
     /// (dev/backlog/more-settings-automation.md, "What each tick records").
     @Test func theOverrideFieldsDefaultToNoOverrideWhenAbsent() throws {
-        let overrideKeys = ["overridePolicy", "overrideTargetGlucoseInMgDl", "overrideBasalRate", "overrideInsulinSensitivity"]
+        let overrideKeys = ["overridePolicy", "overrideTargetGlucoseInMgDl", "overrideBasalRate", "overrideInsulinSensitivity", "overrideDosingMultiplier"]
         let snapshot = makeSnapshot(
             overridePolicy: "exercise",
             overrideTargetGlucoseInMgDl: 140,
             overrideBasalRate: 0.18,
-            overrideInsulinSensitivity: 91.5
+            overrideInsulinSensitivity: 91.5,
+            overrideDosingMultiplier: 0.6
         )
         let data = try JSONEncoder().encode(LoopOutcome.dosed(snapshot))
         var json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
@@ -151,6 +154,7 @@ struct LoopOutcomeCodableTests {
         #expect(decoded.overrideTargetGlucoseInMgDl == nil)
         #expect(decoded.overrideBasalRate == nil)
         #expect(decoded.overrideInsulinSensitivity == nil)
+        #expect(decoded.overrideDosingMultiplier == nil)
         #expect(decoded.targetGlucoseInMgDl == 90, "the settings values beside them are untouched")
         #expect(decoded.basalRate == 0.3)
         #expect(decoded.insulinSensitivity == 55)
@@ -188,14 +192,15 @@ struct LoopOutcomeCodableTests {
         #expect(decoded.targetGlucoseInMgDl == 90)
     }
 
-    /// With an override on, all four fields survive the round trip beside the
+    /// With an override on, all five fields survive the round trip beside the
     /// settings values.
     @Test func theOverrideFieldsRoundTrip() throws {
         let snapshot = makeSnapshot(
             overridePolicy: "exercise",
             overrideTargetGlucoseInMgDl: 140,
             overrideBasalRate: 0.18,
-            overrideInsulinSensitivity: 91.5
+            overrideInsulinSensitivity: 91.5,
+            overrideDosingMultiplier: 0.6
         )
         let (json1, decoded, json2) = try roundTrip(.dosed(snapshot))
         #expect(json1 == json2, "round-trip JSON should be byte-identical")
@@ -206,6 +211,7 @@ struct LoopOutcomeCodableTests {
         #expect(outputs.overrideTargetGlucoseInMgDl == 140)
         #expect(outputs.overrideBasalRate == 0.18)
         #expect(outputs.overrideInsulinSensitivity == 91.5)
+        #expect(outputs.overrideDosingMultiplier == 0.6)
         #expect(outputs.basalRate == 0.3)
         #expect(outputs.insulinSensitivity == 55)
     }
