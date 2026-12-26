@@ -11,6 +11,7 @@ Our file layout is:
     finalized_insulin_dosing.<UTC_DAY>.jsonl
     ai_commands_ingested.<UTC_DAY>.jsonl
     glucose.<UTC_DAY>.jsonl
+    settings.<UTC_DAY>.jsonl
   ai/
     <bundle.id>/
       meal_announcements.<UTC_DAY>.jsonl
@@ -163,6 +164,52 @@ additional information.
 Glucose `measuredAt` values come from the driver, not the CGM itself,
 so AI apps that read the CGM directly might have slightly different
 timestamps for the same CGM reading.
+
+### settings.<UTC_DAY>.jsonl
+
+What each loop tick dosed with. GlucOS will retain 90 days of settings
+records. The values are sufficient to reproduce the physiological
+calculations from GlucOS: how much glucose a unit of insulin accounts
+for, how much of the insulin on board is basal, and the added-glucose
+estimate. They are not sufficient to reproduce a dose, which also
+depends on controller settings and state that GlucOS does not publish.
+See backlog/ai-interface-ext.md for the reasoning. The records for
+this file are:
+
+  - {at, cgmReadingAt, targetGlucoseInMgDl,
+    effectiveTargetGlucoseInMgDl, dosingMultiplier,
+    insulinSensitivityInMgDlPerUnit, basalRateInUnitsPerHour}
+
+  - `at` is the time of the loop tick. `cgmReadingAt` is the timestamp
+    of the CGM reading the tick ran on, which is the same value as
+    `measuredAt` in the glucose file and as `lastCgmTickHandledAt`.
+
+  - `targetGlucoseInMgDl` is the profile target: the user's own
+    target, which GlucOS returns to when nothing is adjusting it.
+
+  - `effectiveTargetGlucoseInMgDl` is the target the tick dosed
+    toward, including any temporary adjustment. It is always present
+    and equals `targetGlucoseInMgDl` when there is no adjustment. Use
+    this one for what GlucOS is steering toward.
+
+  - `insulinSensitivityInMgDlPerUnit` and `basalRateInUnitsPerHour`
+    are the physiological values in effect at the tick. The basal rate
+    is the one the dosing algorithm uses, which can differ from the
+    scheduled rate behind the basal records in the finalized insulin
+    file.
+
+  - `dosingMultiplier` is always present and is `1.0` unless GlucOS is
+    temporarily dosing more or less. GlucOS sizes its dose with
+    `basalRateInUnitsPerHour * dosingMultiplier` and
+    `insulinSensitivityInMgDlPerUnit / dosingMultiplier`. The
+    multiplier applies to that dose sizing and to nothing else, so the
+    physiological calculations use the two values as published.
+
+GlucOS appends one row for each loop tick that runs the dosing
+calculation, whether or not the pump accepted the result. A tick that
+skips writes no row, which includes every tick while GlucOS is in open
+loop, so readers should expect gaps. GlucOS writes a tick's row before
+it advances `lastCgmTickHandledAt` for that tick's reading.
 
 ## Data written by AIs
 

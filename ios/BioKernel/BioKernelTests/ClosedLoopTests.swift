@@ -267,6 +267,7 @@ struct ClosedLoopTests {
         for run in [settingsRun, mealSoonRun, exerciseSoonRun] {
             #expect(run.outputs.overrideBasalRate == nil)
             #expect(run.outputs.overrideInsulinSensitivity == nil)
+            #expect(run.outputs.overrideDosingMultiplier == nil)
             #expect(run.recorded.overrideBasalRate == nil)
             #expect(run.recorded.overrideInsulinSensitivity == nil)
         }
@@ -322,6 +323,9 @@ struct ClosedLoopTests {
             #expect(abs(overrideBasalRate - basalRate * dosingMultiplier) <= iobAccuracy)
             #expect(abs(overrideInsulinSensitivity - insulinSensitivity / dosingMultiplier) <= iobAccuracy)
             #expect(abs(overrideBasalRate * overrideInsulinSensitivity - basalRate * insulinSensitivity) <= 1e-9)
+            // And the multiplier itself, which is what the AI interface's
+            // settings row publishes in place of the scaled pair.
+            #expect(run.outputs.overrideDosingMultiplier == dosingMultiplier, "\(kind)")
 
             // The PID dosed with the scaled pair. On a first tick with nothing
             // on board its output is the proportional term alone: the error
@@ -410,6 +414,7 @@ struct ClosedLoopTests {
         let overrideInsulinSensitivity = try #require(outputs.overrideInsulinSensitivity)
         #expect(abs(overrideBasalRate - basalRate * 1.5) <= iobAccuracy)
         #expect(abs(overrideInsulinSensitivity - insulinSensitivity / 1.5) <= iobAccuracy)
+        #expect(outputs.overrideDosingMultiplier == 1.5, "the clamped multiplier, not the row's 10")
 
         // Four hours after it started the row is over, whatever its expiry
         // says, and the tick is on the settings.
@@ -417,6 +422,7 @@ struct ClosedLoopTests {
         #expect(afterTheMaximum.overridePolicy == nil)
         #expect(afterTheMaximum.overrideTargetGlucoseInMgDl == nil)
         #expect(afterTheMaximum.overrideBasalRate == nil)
+        #expect(afterTheMaximum.overrideDosingMultiplier == nil)
         #expect(afterTheMaximum.pidTempBasalResult.error == 150 - 90)
     }
 

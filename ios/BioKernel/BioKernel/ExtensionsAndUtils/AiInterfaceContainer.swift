@@ -43,6 +43,8 @@ struct AiInterfaceContainer {
     static let finalizedSuffix = ".jsonl"
     static let glucosePrefix = "glucose."
     static let glucoseSuffix = ".jsonl"
+    static let settingsPrefix = "settings."
+    static let settingsSuffix = ".jsonl"
 
     /// The day-stamped families we write. Everything that walks the writer
     /// directory — retention, the reset, the export listing — iterates this
@@ -50,7 +52,8 @@ struct AiInterfaceContainer {
     /// leave one of them behind.
     static let dayFileFamilies: [(prefix: String, suffix: String)] = [
         (finalizedPrefix, finalizedSuffix),
-        (glucosePrefix, glucoseSuffix)
+        (glucosePrefix, glucoseSuffix),
+        (settingsPrefix, settingsSuffix)
     ]
     /// `ai/<bundle.id>/meal_announcements.<UTC_DAY>.jsonl`. Named here so we can
     /// find the files; the name is the only thing GlucOS knows about them, since
@@ -58,9 +61,10 @@ struct AiInterfaceContainer {
     static let mealAnnouncementPrefix = "meal_announcements."
     static let mealAnnouncementSuffix = ".jsonl"
 
-    /// GlucOS retains 90 UTC days of finalized insulin and glucose records. The
-    /// requirements doc asks for at least 2 days so a reader can always rebuild
-    /// its own picture, and for 90 for these two families specifically.
+    /// GlucOS retains 90 UTC days of finalized insulin, glucose and settings
+    /// records. The requirements doc asks for at least 2 days so a reader can
+    /// always rebuild its own picture, and for 90 for these families
+    /// specifically.
     static let retentionInDays = 90
 
     /// How many finalized day files the export UI hands to a share sheet.
@@ -309,6 +313,10 @@ struct AiInterfaceContainer {
         return "\(glucosePrefix)\(day)\(glucoseSuffix)"
     }
 
+    static func settingsFileName(forUtcDay day: String) -> String {
+        return "\(settingsPrefix)\(day)\(settingsSuffix)"
+    }
+
     static func mealAnnouncementFileName(forUtcDay day: String) -> String {
         return "\(mealAnnouncementPrefix)\(day)\(mealAnnouncementSuffix)"
     }
@@ -323,6 +331,11 @@ struct AiInterfaceContainer {
     /// Same, for a glucose day file.
     static func utcDay(fromGlucoseFileName name: String) -> String? {
         return utcDay(fromFileName: name, prefix: glucosePrefix, suffix: glucoseSuffix)
+    }
+
+    /// Same, for a settings day file.
+    static func utcDay(fromSettingsFileName name: String) -> String? {
+        return utcDay(fromFileName: name, prefix: settingsPrefix, suffix: settingsSuffix)
     }
 
     /// Same, for a file an AI app wrote. nil means "not a meal announcement
@@ -354,6 +367,10 @@ struct AiInterfaceContainer {
         return writerURL.appendingPathComponent(Self.glucoseFileName(forUtcDay: day), isDirectory: false)
     }
 
+    func settingsURL(forUtcDay day: String) -> URL {
+        return writerURL.appendingPathComponent(Self.settingsFileName(forUtcDay: day), isDirectory: false)
+    }
+
     // MARK: - Writing
 
     /// Atomically replaces `current_insulin_dosing.json`.
@@ -383,6 +400,12 @@ struct AiInterfaceContainer {
     @discardableResult
     func appendGlucose(line: Data, utcDay day: String) -> Bool {
         return append(line: line, to: glucoseURL(forUtcDay: day))
+    }
+
+    /// The same, for `settings.<UTC_DAY>.jsonl`.
+    @discardableResult
+    func appendSettings(line: Data, utcDay day: String) -> Bool {
+        return append(line: line, to: settingsURL(forUtcDay: day))
     }
 
     /// One complete line, written in a single call.
@@ -427,6 +450,11 @@ struct AiInterfaceContainer {
         return dayFiles(prefix: Self.glucosePrefix, suffix: Self.glucoseSuffix)
     }
 
+    /// The same, for `settings.<UTC_DAY>.jsonl`.
+    func settingsDayFiles() -> [(day: String, url: URL)] {
+        return dayFiles(prefix: Self.settingsPrefix, suffix: Self.settingsSuffix)
+    }
+
     private func dayFiles(prefix: String, suffix: String) -> [(day: String, url: URL)] {
         let contents: [URL]
         do {
@@ -466,6 +494,12 @@ struct AiInterfaceContainer {
         return prune(glucoseDayFiles(), at: now)
     }
 
+    /// The same, for `settings.<UTC_DAY>.jsonl`.
+    @discardableResult
+    func pruneSettingsFiles(at now: Date) -> Int {
+        return prune(settingsDayFiles(), at: now)
+    }
+
     private func prune(_ files: [(day: String, url: URL)], at now: Date) -> Int {
         let cutoffDay = Self.utcDay(for: now - Double(Self.retentionInDays).daysToSeconds())
         var deleted = 0
@@ -488,7 +522,7 @@ struct AiInterfaceContainer {
     /// our own directory that isn't ours, is left alone.
     @discardableResult
     func deletePublishedFiles() -> Int {
-        var urls = (finalizedDayFiles() + glucoseDayFiles()).map { $0.url }
+        var urls = (finalizedDayFiles() + glucoseDayFiles() + settingsDayFiles()).map { $0.url }
         if FileManager.default.fileExists(atPath: currentInsulinDosingURL.path) {
             urls.append(currentInsulinDosingURL)
         }

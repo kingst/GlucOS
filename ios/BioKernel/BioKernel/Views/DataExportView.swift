@@ -48,7 +48,7 @@ struct DataExportView: View {
                 // The list is scoped, so say so rather than letting three files
                 // read as "three days is all there is".
                 if !publishedFiles.isEmpty {
-                    Text("The newest \(AiInterfaceContainer.exportInDays) days of finalized insulin and glucose records, plus the current dosing file. GlucOS keeps \(AiInterfaceContainer.retentionInDays) days of each on the device.")
+                    Text("The newest \(AiInterfaceContainer.exportInDays) days of finalized insulin, glucose and settings records, plus the current dosing file. GlucOS keeps \(AiInterfaceContainer.retentionInDays) days of each on the device.")
                 }
             }
 
@@ -195,7 +195,7 @@ struct DataExportView: View {
         ) {
             Button("Delete published data", role: .destructive, action: resetPublishedData)
         } message: {
-            Text("Insulin delivery is not affected, and files published by AI apps are left alone. GlucOS republishes the last 24 hours of insulin on its next pump sync, and glucose from its next CGM reading back.")
+            Text("Insulin delivery is not affected, and files published by AI apps are left alone. GlucOS republishes the last 24 hours of insulin on its next pump sync, and glucose from its next CGM reading back. Settings records are not republished and start again at the next loop.")
         }
     }
 

@@ -1505,4 +1505,336 @@ struct AiInterfaceTests {
 
         #expect(box.data == nil)
     }
+
+    // MARK: - Settings
+    //
+    // One row per loop tick that ran the dosing calculation, holding what that
+    // tick dosed with (dev/backlog/ai-interface-ext.md). The simplest of the
+    // three families: a tick happens once, so there is no ledger, and the row
+    // is a fold of values the pipeline already produced. What is left to pin is
+    // that fold and the append discipline. Which ticks get a row is the loop's
+    // decision and is tested with it, in `LoopFunctionTests`.
+
+    /// What the pipeline produced on a tick at a settings target of 90 mg/dL,
+    /// an insulin sensitivity of 55 mg/dL per unit and a basal rate of 0.3
+    /// units per hour. The arguments are what an override records beside them.
+    func makeOutputs(
+        overridePolicy: String? = nil,
+        overrideTargetGlucoseInMgDl: Double? = nil,
+        overrideBasalRate: Double? = nil,
+        overrideInsulinSensitivity: Double? = nil,
+        overrideDosingMultiplier: Double? = nil
+    ) -> PipelineOutputs {
+        return PipelineOutputs(
+            predictedGlucoseInMgDl: 146.5,
+            targetGlucoseInMgDl: 90,
+            overridePolicy: overridePolicy,
+            overrideTargetGlucoseInMgDl: overrideTargetGlucoseInMgDl,
+            insulinSensitivity: 55,
+            basalRate: 0.3,
+            overrideBasalRate: overrideBasalRate,
+            overrideInsulinSensitivity: overrideInsulinSensitivity,
+            overrideDosingMultiplier: overrideDosingMultiplier,
+            pidTempBasalResult: PIDTempBasalResult(
+                at: Date.f("2026-03-14 12:00:00 +0000"),
+                Kp: 1, Ki: 0.055, Kd: 3,
+                filteredGlucose: 121,
+                error: 31,
+                tempBasal: 1.4,
+                accumulatedError: 0,
+                derivative: 0,
+                lastGlucose: nil,
+                lastGlucoseAt: nil,
+                deltaGlucoseError: nil,
+                basalRateInsulinOnBoard: 0.53
+            ),
+            candidates: DoseCandidates(
+                physiologicalTempBasal: 1.4,
+                mlTempBasal: 1.4,
+                physiologicalMicroBolus: 0,
+                mlMicroBolus: 0
+            ),
+            machineLearningInsulinLastThreeHours: 0,
+            decision: .tempBasal(unitsPerHour: 1.4),
+            timings: StageTimings(pidDurationInSeconds: 0, mlDurationInSeconds: 0, safetyDurationInSeconds: 0),
+            predictedAddedGlucoseInMgDlPerHour: 0
+        )
+    }
+
+    /// Exercise at those settings: the target raised by 50 and a dosing
+    /// multiplier of 0.6, with the scaled pair the PID dosed with.
+    func makeExerciseOutputs() -> PipelineOutputs {
+        return makeOutputs(
+            overridePolicy: "exercise",
+            overrideTargetGlucoseInMgDl: 140,
+            overrideBasalRate: 0.3 * 0.6,
+            overrideInsulinSensitivity: 55 / 0.6,
+            overrideDosingMultiplier: 0.6
+        )
+    }
+
+    /// Same reader rules as `readFinalized`.
+    func readSettings(_ container: AiInterfaceContainer, day: String) throws -> [SettingsRecord] {
+        let url = container.settingsURL(forUtcDay: day)
+        guard let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) else {
+            return []
+        }
+        var lines = text.components(separatedBy: "\n")
+        _ = lines.popLast()
+        return try lines.map { try makeDecoder().decode(SettingsRecord.self, from: Data($0.utf8)) }
+    }
+
+    @Test func aSettingsRowWithNoOverrideHoldsTheSettingsValuesAndAMultiplierOfOne() {
+        let at = Date.f("2026-03-14 12:00:00 +0000")
+        let cgmReadingAt = at - 20
+
+        let record = LocalAiInterfaceStorage.settingsRecord(outputs: makeOutputs(), cgmReadingAt: cgmReadingAt, at: at)
+
+        #expect(record == SettingsRecord(
+            at: at,
+            cgmReadingAt: cgmReadingAt,
+            targetGlucoseInMgDl: 90,
+            // The same as the settings target with nothing moving it.
+            effectiveTargetGlucoseInMgDl: 90,
+            dosingMultiplier: 1,
+            insulinSensitivityInMgDlPerUnit: 55,
+            basalRateInUnitsPerHour: 0.3
+        ))
+    }
+
+    /// Both targets are on the row: the settings target, which an override
+    /// does not change, and the target the tick dosed toward, which is the
+    /// override's while one moves the target. The insulin sensitivity and
+    /// basal rate stay the settings values, and the multiplier that scaled
+    /// them is published beside them.
+    @Test func aSettingsRowUnderAnOverrideHoldsBothTargetsAndTheUnscaledPair() {
+        let at = Date.f("2026-03-14 12:00:00 +0000")
+
+        let exercise = LocalAiInterfaceStorage.settingsRecord(outputs: makeExerciseOutputs(), cgmReadingAt: at, at: at)
+        #expect(exercise.targetGlucoseInMgDl == 90, "the settings target, override or not")
+        #expect(exercise.effectiveTargetGlucoseInMgDl == 140)
+        #expect(exercise.dosingMultiplier == 0.6)
+        #expect(exercise.insulinSensitivityInMgDlPerUnit == 55, "not the 91.7 the PID dosed with")
+        #expect(exercise.basalRateInUnitsPerHour == 0.3, "not the 0.18 the PID dosed with")
+
+        // Meal soon moves the target and leaves dosing alone.
+        let mealSoon = LocalAiInterfaceStorage.settingsRecord(
+            outputs: makeOutputs(overridePolicy: "mealSoon", overrideTargetGlucoseInMgDl: 75),
+            cgmReadingAt: at, at: at
+        )
+        #expect(mealSoon.targetGlucoseInMgDl == 90)
+        #expect(mealSoon.effectiveTargetGlucoseInMgDl == 75)
+        #expect(mealSoon.dosingMultiplier == 1)
+
+        // Digestion scales dosing and leaves the target alone.
+        let digestion = LocalAiInterfaceStorage.settingsRecord(
+            outputs: makeOutputs(
+                overridePolicy: "digestion",
+                overrideBasalRate: 0.3 * 1.3,
+                overrideInsulinSensitivity: 55 / 1.3,
+                overrideDosingMultiplier: 1.3
+            ),
+            cgmReadingAt: at, at: at
+        )
+        #expect(digestion.targetGlucoseInMgDl == 90)
+        #expect(digestion.effectiveTargetGlucoseInMgDl == 90)
+        #expect(digestion.dosingMultiplier == 1.3)
+        #expect(digestion.insulinSensitivityInMgDlPerUnit == 55)
+        #expect(digestion.basalRateInUnitsPerHour == 0.3)
+    }
+
+    /// The wire format, read the way a reader would rather than through our own
+    /// struct: one line per tick, seven keys and no others, timestamps in epoch
+    /// seconds, and an effective target and a multiplier that are there even
+    /// when no override is on.
+    @Test func settingsRowsAreOneLinePerTickWithSevenKeysAndEpochSeconds() async throws {
+        let container = try makeContainer()
+        let box = InMemoryStoredObject.Box()
+        let now = Date.f("2026-03-14 12:00:00 +0000")
+        let nextTick = now + 5.minutesToSeconds()
+
+        let exporter = makeExporter(container: container, box: box)
+        await exporter.exportSettings(outputs: makeOutputs(), cgmReadingAt: now - 20, at: now)
+        await exporter.exportSettings(outputs: makeExerciseOutputs(), cgmReadingAt: nextTick - 20, at: nextTick)
+
+        let url = container.settingsURL(forUtcDay: "2026-03-14")
+        #expect(url.lastPathComponent == "settings.2026-03-14.jsonl")
+        let text = try #require(String(data: try Data(contentsOf: url), encoding: .utf8))
+        #expect(text.hasSuffix("\n"))
+
+        let lines = text.components(separatedBy: "\n").dropLast()
+        #expect(lines.count == 2)
+        for line in lines {
+            let raw = try #require(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
+            // No override name, no version key, nothing but what the doc lists.
+            #expect(Set(raw.keys) == [
+                "at", "cgmReadingAt", "targetGlucoseInMgDl", "effectiveTargetGlucoseInMgDl",
+                "dosingMultiplier", "insulinSensitivityInMgDlPerUnit", "basalRateInUnitsPerHour"
+            ])
+            #expect(raw["at"] as? String == nil)
+            #expect(raw["cgmReadingAt"] as? String == nil)
+        }
+
+        let first = try #require(try JSONSerialization.jsonObject(with: Data((lines.first ?? "").utf8)) as? [String: Any])
+        #expect(first["at"] as? Double == now.timeIntervalSince1970)
+        #expect(first["cgmReadingAt"] as? Double == (now - 20).timeIntervalSince1970)
+        #expect(first["dosingMultiplier"] as? Double == 1, "present with no override, so a reader needs no branch")
+        #expect(first["targetGlucoseInMgDl"] as? Double == 90)
+        #expect(first["effectiveTargetGlucoseInMgDl"] as? Double == 90, "present with no override too")
+
+        let published = try readSettings(container, day: "2026-03-14")
+        #expect(published == [
+            SettingsRecord(
+                at: now, cgmReadingAt: now - 20,
+                targetGlucoseInMgDl: 90, effectiveTargetGlucoseInMgDl: 90, dosingMultiplier: 1,
+                insulinSensitivityInMgDlPerUnit: 55, basalRateInUnitsPerHour: 0.3
+            ),
+            SettingsRecord(
+                at: nextTick, cgmReadingAt: nextTick - 20,
+                targetGlucoseInMgDl: 90, effectiveTargetGlucoseInMgDl: 140, dosingMultiplier: 0.6,
+                insulinSensitivityInMgDlPerUnit: 55, basalRateInUnitsPerHour: 0.3
+            )
+        ])
+    }
+
+    @Test func settingsRowsLandInTheDayTheyWereAppended() async throws {
+        let container = try makeContainer()
+        let box = InMemoryStoredObject.Box()
+
+        // A reading from 23:58 on the 14th, looped on at 00:01 on the 15th.
+        let cgmReadingAt = Date.f("2026-03-14 23:58:00 +0000")
+        let now = Date.f("2026-03-15 00:01:00 +0000")
+
+        let exporter = makeExporter(container: container, box: box)
+        await exporter.exportSettings(outputs: makeOutputs(), cgmReadingAt: cgmReadingAt, at: now)
+
+        #expect(try readSettings(container, day: "2026-03-15").map { $0.cgmReadingAt } == [cgmReadingAt])
+        #expect(try readSettings(container, day: "2026-03-14").isEmpty)
+    }
+
+    @Test func settingsRetentionDeletesOnlyFilesPastNinetyDays() throws {
+        let container = try makeContainer()
+        let now = Date.f("2026-03-15 12:00:00 +0000")
+
+        let stale = AiInterfaceContainer.utcDay(for: now - 91.0.daysToSeconds())
+        let fresh = AiInterfaceContainer.utcDay(for: now - 89.0.daysToSeconds())
+        for day in [stale, fresh] {
+            #expect(container.appendSettings(line: Data("{}\n".utf8), utcDay: day))
+        }
+        // Files of the other two families at the same age are not this pass's
+        // business.
+        #expect(container.appendFinalized(line: Data("{}\n".utf8), utcDay: stale))
+        #expect(container.appendGlucose(line: Data("{}\n".utf8), utcDay: stale))
+
+        #expect(container.pruneSettingsFiles(at: now) == 1)
+        #expect(!FileManager.default.fileExists(atPath: container.settingsURL(forUtcDay: stale).path))
+        #expect(FileManager.default.fileExists(atPath: container.settingsURL(forUtcDay: fresh).path))
+        #expect(FileManager.default.fileExists(atPath: container.finalizedURL(forUtcDay: stale).path))
+        #expect(FileManager.default.fileExists(atPath: container.glucoseURL(forUtcDay: stale).path))
+    }
+
+    /// The settings export runs no retention of its own, so the insulin and
+    /// glucose passes have to prune its files. Each is checked on its own
+    /// exporter, because retention runs once a day and the first pass would
+    /// otherwise have done the second one's work.
+    @Test func theInsulinAndGlucosePassesPruneSettingsFiles() async throws {
+        let now = Date.f("2026-03-15 12:00:00 +0000")
+        let stale = AiInterfaceContainer.utcDay(for: now - 91.0.daysToSeconds())
+
+        let glucoseContainer = try makeContainer()
+        glucoseContainer.appendSettings(line: Data("{}\n".utf8), utcDay: stale)
+        await makeExporter(container: glucoseContainer, box: InMemoryStoredObject.Box()).exportGlucose(
+            readings: [GlucoseFixtures.reading(id: "cgm-1", at: now, mgDl: 100)],
+            at: now
+        )
+        #expect(!FileManager.default.fileExists(atPath: glucoseContainer.settingsURL(forUtcDay: stale).path))
+
+        let insulinContainer = try makeContainer()
+        insulinContainer.appendSettings(line: Data("{}\n".utf8), utcDay: stale)
+        await makeExporter(container: insulinContainer, box: InMemoryStoredObject.Box()).exportInsulinDosing(
+            doses: [], scheduledBasalRateUnitsPerHour: scheduledRate, pump: pump, at: now
+        )
+        #expect(!FileManager.default.fileExists(atPath: insulinContainer.settingsURL(forUtcDay: stale).path))
+    }
+
+    /// Unlike insulin and glucose, nothing republishes a settings row after a
+    /// reset: there is no store behind it to offer the old ticks again. The
+    /// file comes back with the next tick and holds only that tick.
+    @Test func resettingClearsSettingsFilesAndTheNextTickStartsAgain() async throws {
+        let container = try makeContainer()
+        let box = InMemoryStoredObject.Box()
+        let now = Date.f("2026-03-14 12:00:00 +0000")
+        let day = AiInterfaceContainer.utcDay(for: now)
+
+        let exporter = makeExporter(container: container, box: box)
+        await exporter.exportSettings(outputs: makeOutputs(), cgmReadingAt: now - 20, at: now)
+        #expect(try readSettings(container, day: day).count == 1)
+
+        await exporter.resetPublishedData()
+        #expect(container.settingsDayFiles().isEmpty)
+
+        let nextTick = now + 5.minutesToSeconds()
+        await exporter.exportSettings(outputs: makeOutputs(), cgmReadingAt: nextTick - 20, at: nextTick)
+        #expect(try readSettings(container, day: day).map { $0.at } == [nextTick])
+    }
+
+    @Test func theExportOffersTheNewestFewDaysOfSettingsToo() throws {
+        let container = try makeContainer()
+        let days = ["2026-03-10", "2026-03-11", "2026-03-12", "2026-03-13", "2026-03-14"]
+        for day in days {
+            container.appendFinalized(line: Data("{}\n".utf8), utcDay: day)
+            container.appendGlucose(line: Data("{}\n".utf8), utcDay: day)
+            container.appendSettings(line: Data("{}\n".utf8), utcDay: day)
+        }
+
+        let names = AiInterfaceContainer.publishedFileURLs(inWriterDirectory: container.writerURL)
+            .map { $0.lastPathComponent }
+
+        // Per family, so a settings file cannot push an insulin or glucose file
+        // out of the share sheet, or be pushed out by one.
+        let expected = Array(days.suffix(AiInterfaceContainer.exportInDays))
+        #expect(names.compactMap { AiInterfaceContainer.utcDay(fromSettingsFileName: $0) } == expected)
+        #expect(names.compactMap { AiInterfaceContainer.utcDay(fromFinalizedFileName: $0) } == expected)
+        #expect(names.compactMap { AiInterfaceContainer.utcDay(fromGlucoseFileName: $0) } == expected)
+    }
+
+    @Test func settingsDayFileNamesAreParsedAsStrictlyAsTheOthers() throws {
+        #expect(AiInterfaceContainer.utcDay(fromSettingsFileName: "settings.2026-03-15.jsonl") == "2026-03-15")
+        #expect(AiInterfaceContainer.utcDay(fromSettingsFileName: "settings.latest.jsonl") == nil)
+        #expect(AiInterfaceContainer.utcDay(fromSettingsFileName: "settings.2026-13-45.jsonl") == nil)
+        // The three families never claim each other's files.
+        #expect(AiInterfaceContainer.utcDay(fromSettingsFileName: "glucose.2026-03-15.jsonl") == nil)
+        #expect(AiInterfaceContainer.utcDay(fromSettingsFileName: "finalized_insulin_dosing.2026-03-15.jsonl") == nil)
+        #expect(AiInterfaceContainer.utcDay(fromGlucoseFileName: "settings.2026-03-15.jsonl") == nil)
+        #expect(AiInterfaceContainer.utcDay(fromFinalizedFileName: "settings.2026-03-15.jsonl") == nil)
+    }
+
+    /// The same simulator caveat as `everythingWeCreateIsUnprotected`: no
+    /// `.protectionKey` is reported there, so this only fails if a protected
+    /// class ever shows up.
+    @Test func aSettingsFileIsUnprotected() async throws {
+        let container = try makeContainer()
+        let box = InMemoryStoredObject.Box()
+        let now = Date.f("2026-03-14 12:00:00 +0000")
+
+        let exporter = makeExporter(container: container, box: box)
+        await exporter.exportSettings(outputs: makeOutputs(), cgmReadingAt: now - 20, at: now)
+
+        let url = container.settingsURL(forUtcDay: AiInterfaceContainer.utcDay(for: now))
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        if let protection = attributes[.protectionKey] as? FileProtectionType {
+            #expect(protection == .none, "\(url.lastPathComponent) is \(protection.rawValue)")
+        }
+    }
+
+    @Test func aMissingAppGroupDegradesToANoOpForSettingsToo() async throws {
+        let box = InMemoryStoredObject.Box()
+        let now = Date.f("2026-03-14 12:00:00 +0000")
+
+        let exporter = LocalAiInterfaceStorage(container: nil, stateStorage: InMemoryStoredObject(box: box))
+        await exporter.exportSettings(outputs: makeOutputs(), cgmReadingAt: now, at: now)
+
+        #expect(box.data == nil)
+    }
 }

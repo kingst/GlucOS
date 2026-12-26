@@ -6,9 +6,10 @@
 //
 //  Publishes GlucOS's insulin delivery history and its CGM readings into the
 //  shared app-group container for AI apps to read, plus the marker that says
-//  which CGM reading GlucOS has finished looping on. See dev/ai-interface.md for
-//  the format and dev/backlog/ai-interface-prompt.md §6 for the insulin half's
-//  implementation notes.
+//  which CGM reading GlucOS has finished looping on and a row for what each
+//  loop tick dosed with. See dev/ai-interface.md for the format,
+//  dev/backlog/ai-interface-prompt.md §6 for the insulin half's implementation
+//  notes, and dev/backlog/ai-interface-ext.md for the settings rows.
 //
 //  The rule that shapes everything here: a record may be appended to a daily
 //  file only when it can never change again. Once a line is in a `.jsonl` file
@@ -54,6 +55,18 @@ protocol AiInterfaceStorage {
     /// leaves the previous marker standing, which is what "GlucOS did not act on
     /// that reading" looks like to a reader.
     func recordCgmTickHandled(cgmReadingAt: Date, at: Date) async
+
+    /// Appends one row to `settings.<UTC_DAY>.jsonl`: what the loop tick at
+    /// `at` dosed with (dev/backlog/ai-interface-ext.md).
+    ///
+    /// Called once for each tick that ran the dosing calculation, whether or
+    /// not the pump took the result, and never for a tick that skipped.
+    /// Nothing offers a row a second time, so a failed append leaves a gap,
+    /// which a reader already has to expect from the ticks that skip.
+    ///
+    /// - Parameter cgmReadingAt: the timestamp of the CGM reading the tick
+    ///   ran on, the same value `recordCgmTickHandled` takes.
+    func exportSettings(outputs: PipelineOutputs, cgmReadingAt: Date, at: Date) async
 
     /// Deletes everything GlucOS has published and clears the dedup ledger, so
     /// the next pass republishes from scratch. For the diagnostics UI — the
@@ -272,6 +285,57 @@ actor LocalAiInterfaceStorage: AiInterfaceStorage {
         }
 
         writeStateToDisk()
+    }
+
+    // MARK: - Settings
+
+    func exportSettings(outputs: PipelineOutputs, cgmReadingAt: Date, at: Date) async {
+        guard let container else {
+            if !hasLoggedMissingContainer {
+                hasLoggedMissingContainer = true
+                log.error("no app group container; skipping the settings export")
+            }
+            return
+        }
+
+        reassertFileProtectionOnce(container: container)
+
+        // No ledger and no retention pass here. The loop calls this once per
+        // tick, so there is no second offer to collapse, and a tick only runs
+        // after a fresh CGM reading and a fresh pump sync, whose own exports
+        // prune all three families.
+        let record = Self.settingsRecord(outputs: outputs, cgmReadingAt: cgmReadingAt, at: at)
+        guard var line = try? Self.makeEncoder().encode(record) else {
+            log.error("could not encode a settings record; dropping it")
+            return
+        }
+        line.append(0x0A)
+
+        // The day of the tick, which is the append day to within the seconds
+        // the tick spent on the pump, and not the day of the CGM reading: a
+        // reading from 23:58 UTC looped on at 00:01 belongs in the new day's
+        // file.
+        container.appendSettings(line: line, utcDay: AiInterfaceContainer.utcDay(for: at))
+    }
+
+    /// The row for one tick, from what its pipeline run produced.
+    ///
+    /// The pipeline records the settings values on every tick and what an
+    /// override put in their place beside them. This is where the two are
+    /// folded into what a reader calculates with: the settings target and the
+    /// target the tick dosed toward, which are the same with no target
+    /// override, then the settings insulin sensitivity and basal rate, and the
+    /// multiplier that scaled them, which is 1 with no dosing override.
+    static func settingsRecord(outputs: PipelineOutputs, cgmReadingAt: Date, at: Date) -> SettingsRecord {
+        return SettingsRecord(
+            at: at,
+            cgmReadingAt: cgmReadingAt,
+            targetGlucoseInMgDl: outputs.targetGlucoseInMgDl,
+            effectiveTargetGlucoseInMgDl: outputs.overrideTargetGlucoseInMgDl ?? outputs.targetGlucoseInMgDl,
+            dosingMultiplier: outputs.overrideDosingMultiplier ?? 1,
+            insulinSensitivityInMgDlPerUnit: outputs.insulinSensitivity,
+            basalRateInUnitsPerHour: outputs.basalRate
+        )
     }
 
     // MARK: - Reset
@@ -590,9 +654,11 @@ actor LocalAiInterfaceStorage: AiInterfaceStorage {
         let today = AiInterfaceContainer.utcDay(for: at)
         guard state.lastRetentionDay != today else { return }
         state.lastRetentionDay = today
-        // Both families, whichever export got here first today.
+        // All three families, whichever export got here first today. The
+        // settings export never runs this itself: see `exportSettings`.
         container.pruneFinalizedFiles(at: at)
         container.pruneGlucoseFiles(at: at)
+        container.pruneSettingsFiles(at: at)
     }
 
     private func pruneLedger(at: Date) {
